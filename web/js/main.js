@@ -12,7 +12,7 @@ const NAV = [
   ["#/jogadores", "Jogadores", ICONS.users, /^#\/jogador/],
   ["#/bonus", "Bônus", ICONS.trophy, /^#\/bonus/],
   ["#/relatorios", "Relatórios", ICONS.doc, /^#\/relatorios/],
-  ["#/acesso", "Acesso", ICONS.key, /^#\/acesso/],
+  ["#/acesso", "Gestão", ICONS.key, /^#\/acesso/],
 ];
 
 let me = null;
@@ -21,6 +21,9 @@ let lastRun = null;
 const CKEY = "qg.clan";
 let clanSel = (() => { try { return localStorage.getItem(CKEY) || ""; } catch { return ""; } })();
 const selectedClan = () => clans.find((c) => c.tag === clanSel) || null;
+
+// Páginas que só admins veem (membros ficam com visão geral, guerras e jogadores)
+const ADMIN_ONLY = /^#\/(bonus|relatorios|acesso)/;
 
 const ROUTES = [
   [/^#\/?$/, V.overview],
@@ -31,6 +34,7 @@ const ROUTES = [
   [/^#\/bonus$/, V.bonus],
   [/^#\/relatorios$/, V.reports],
   [/^#\/acesso$/, V.access],
+  [/^#\/conta$/, V.account],
 ];
 
 const TKEY = "qg.tema";
@@ -48,7 +52,7 @@ function toggleTheme() {
 
 function shell() {
   const hash = location.hash || "#/";
-  const links = () => NAV.filter(([h]) => h !== "#/acesso" || me?.admin)
+  const links = () => NAV.filter(([h]) => me?.admin || !ADMIN_ONLY.test(h))
     .map(([h, label, icon, re]) => `<a class="nav-link ${re.test(hash) ? "on" : ""}" href="${h}" data-label="${label}" aria-label="${label}">${icon}<span>${label}</span></a>`).join("");
   const themeIcon = currentTheme() === "dark" ? ICONS.sun : ICONS.moon;
   const initial = esc((me?.email || "?")[0].toUpperCase());
@@ -72,7 +76,8 @@ function shell() {
         <div class="updated">
           <span>Atualizado ${esc(ago(lastRun?.finished_at))}</span>
           <button class="icon-btn mobile-only" data-act="theme" aria-label="Trocar tema" style="width:36px;height:36px">${themeIcon}</button>
-          <div class="user"><div class="avatar">${initial}</div><div>${esc(me?.email?.split("@")[0] || "")}<small>${me?.admin ? "Admin" : "Líder"}</small></div></div>
+          <a class="user" href="#/conta" title="Minha conta"><div class="avatar">${initial}</div><div>${esc(me?.email?.split("@")[0] || "")}<small>${me?.admin ? "Admin" : "Membro"}</small></div></a>
+          <a class="icon-btn mobile-only" href="#/conta" aria-label="Minha conta" style="width:36px;height:36px"><div class="avatar" style="width:30px;height:30px;font-size:12px">${initial}</div></a>
         </div>
       </div>
       ${api.isDemo ? `<div class="demo-banner">Modo demonstração — dados fictícios. Ligue o Supabase em <b>config.js</b> para ver o seu clã.</div>` : ""}
@@ -108,6 +113,7 @@ async function route() {
     if (!me.member) return V.noAccess(root, me.email);
   }
 
+  if (!me.admin && ADMIN_ONLY.test(hash)) { location.hash = "#/"; return; }
   root.innerHTML = shell();
   const view = document.getElementById("view");
   for (const [re, fn] of ROUTES) {

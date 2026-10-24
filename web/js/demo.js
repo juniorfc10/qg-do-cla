@@ -253,8 +253,9 @@ export function demoBackend() {
   [2, 12].forEach((i) => { const p = main[i]; if (p) bonus.push({ id: crypto.randomUUID(), season: seasonOf(0), clan_tag: p.clan_tag,
     player_tag: p.tag, player_name: p.name, medals: 60, status: "planejado", note: "Combinado na reunião", created_by_email: "voce@exemplo.com",
     created_at: new Date().toISOString() }); });
-  const access = [{ email: "voce@exemplo.com", is_admin: true, created_at: new Date().toISOString() },
-    { email: "colider@exemplo.com", is_admin: false, created_at: new Date().toISOString() }];
+  const access = [{ email: "voce@exemplo.com", nome: "Você", is_admin: true, created_at: new Date().toISOString() },
+    { email: "lucas@qg-do-cla.app", username: "lucas", nome: "Lucas (colíder)", is_admin: true, player_tag: main[3]?.tag, created_at: new Date().toISOString() },
+    { email: "bia@qg-do-cla.app", username: "bia", nome: "Bia", is_admin: false, player_tag: main[5]?.tag, created_at: new Date().toISOString() }];
 
   const inRange = (w, from, to, types, clan) =>
     (!clan || w.clan_tag === clan) && (!types?.length || types.includes(w.war_type)) &&
@@ -265,9 +266,20 @@ export function demoBackend() {
     session: () => ({ email: "voce@exemplo.com" }),
     handleRedirect: () => false,
     sendLogin: async () => {},
+    loginPassword: async () => {},
+    changeMyPassword: async () => delay(null),
+    adminCreateUser: async ({ username, isAdmin, nome, playerTag }) => {
+      const u = username.trim().toLowerCase();
+      if (!/^[a-z0-9._-]{3,24}$/.test(u)) throw new Error("Usuário inválido: use de 3 a 24 letras minúsculas, números, ponto, traço ou _");
+      if (access.some((a) => a.username === u)) throw new Error("Esse usuário já existe");
+      access.push({ email: `${u}@qg-do-cla.app`, username: u, nome: nome || null, player_tag: playerTag || null, is_admin: !!isAdmin, created_at: new Date().toISOString() });
+      return delay(u);
+    },
+    adminSetPassword: async () => delay(null),
+    adminDeleteUser: async (email) => { const i = access.findIndex((a) => a.email === email); if (i >= 0) access.splice(i, 1); return delay(null); },
     verifyCode: async () => {},
     logout: async () => {},
-    me: () => delay({ email: "voce@exemplo.com", member: true, admin: true }),
+    me: () => delay({ email: "voce@exemplo.com", member: true, admin: !new URLSearchParams(location.search).has("membro") }),
 
     clans: () => delay(D.clans),
     lastRun: () => delay({ finished_at: D.clans[0].updated_at, ok: true }),

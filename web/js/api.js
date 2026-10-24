@@ -69,6 +69,25 @@ const supabaseBackend = {
     history.replaceState(null, "", location.pathname + location.search + "#/");
     return true;
   },
+  async loginPassword(user, password) {
+    const u = user.trim().toLowerCase();
+    const email = u.includes("@") ? u : `${u}@qg-do-cla.app`;
+    const r = await fetch(`${BASE}/auth/v1/token?grant_type=password`, {
+      method: "POST", headers: { apikey: ANON, "Content-Type": "application/json" },
+      body: JSON.stringify({ email, password }),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(/invalid/i.test(j.error_description || j.msg || j.message || "") ? "Usuário ou senha incorretos" : (j.msg || j.error_description || `Erro ${r.status}`));
+    saveSession(j);
+  },
+  async changeMyPassword(password) {
+    const t = await token();
+    const r = await fetch(`${BASE}/auth/v1/user`, {
+      method: "PUT", headers: { apikey: ANON, Authorization: `Bearer ${t}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ password }),
+    });
+    if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.msg || j.message || `Erro ${r.status}`); }
+  },
   async sendLogin(email) {
     const redirect = location.origin + location.pathname;
     const r = await fetch(`${BASE}/auth/v1/otp?redirect_to=${q(redirect)}`, {
@@ -163,6 +182,11 @@ const supabaseBackend = {
 
   // ---------- acesso ----------
   access() { return rest("members_access?select=*&order=created_at.asc"); },
+  adminCreateUser({ username, password, isAdmin, nome, playerTag }) {
+    return rest("rpc/admin_create_user", { method: "POST", body: { p_username: username, p_password: password, p_is_admin: !!isAdmin, p_nome: nome || null, p_player_tag: playerTag || null } });
+  },
+  adminSetPassword(email, password) { return rest("rpc/admin_set_password", { method: "POST", body: { p_email: email, p_password: password } }); },
+  adminDeleteUser(email) { return rest("rpc/admin_delete_user", { method: "POST", body: { p_email: email } }); },
   addAccess(email, admin = false) { return rest("members_access", { method: "POST", body: { email: email.trim().toLowerCase(), is_admin: admin } }); },
   removeAccess(email) { return rest(`members_access?email=eq.${q(email)}`, { method: "DELETE" }); },
   setAdmin(email, admin) { return rest(`members_access?email=eq.${q(email)}`, { method: "PATCH", body: { is_admin: admin } }); },

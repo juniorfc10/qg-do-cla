@@ -15,6 +15,9 @@ create table if not exists members_access (
   created_at  timestamptz not null default now()
 );
 
+alter table members_access add column if not exists player_tag text;   -- jogador vinculado (opcional)
+alter table members_access add column if not exists nome text;         -- apelido para identificar
+
 create or replace function is_member() returns boolean
 language sql stable security definer set search_path = public as $$
   select exists (
@@ -280,20 +283,20 @@ drop policy if exists "admin remove" on members_access;
 create policy "admin remove" on members_access for delete to authenticated using (is_admin());
 
 drop policy if exists "core le bonus" on cwl_bonus;
-create policy "core le bonus" on cwl_bonus for select to authenticated using (is_member());
+create policy "core le bonus" on cwl_bonus for select to authenticated using (is_admin());
 drop policy if exists "core lanca bonus" on cwl_bonus;
-create policy "core lanca bonus" on cwl_bonus for insert to authenticated with check (is_member());
+create policy "core lanca bonus" on cwl_bonus for insert to authenticated with check (is_admin());
 drop policy if exists "core edita bonus" on cwl_bonus;
-create policy "core edita bonus" on cwl_bonus for update to authenticated using (is_member());
+create policy "core edita bonus" on cwl_bonus for update to authenticated using (is_admin());
 drop policy if exists "core apaga bonus" on cwl_bonus;
-create policy "core apaga bonus" on cwl_bonus for delete to authenticated using (is_member());
+create policy "core apaga bonus" on cwl_bonus for delete to authenticated using (is_admin());
 
 drop policy if exists "core le relatorios" on reports;
-create policy "core le relatorios" on reports for select to authenticated using (is_member());
+create policy "core le relatorios" on reports for select to authenticated using (is_admin());
 drop policy if exists "core cria relatorios" on reports;
-create policy "core cria relatorios" on reports for insert to authenticated with check (is_member());
+create policy "core cria relatorios" on reports for insert to authenticated with check (is_admin());
 drop policy if exists "core revoga relatorios" on reports;
-create policy "core revoga relatorios" on reports for update to authenticated using (is_member());
+create policy "core revoga relatorios" on reports for update to authenticated using (is_admin());
 
 -- Leitura pública de UM relatório pelo link (sem listar os outros)
 create or replace function get_public_report(p_slug text)
@@ -304,6 +307,76 @@ language sql stable security definer set search_path = public as $$
   where r.slug = p_slug and not r.revoked;
 $$;
 grant execute on function get_public_report(text) to anon, authenticated;
+
+-- =====================================================================
+-- Contas com usuário e senha (cadastradas pelos admins no painel Gestão)
+-- O usuário vira um e-mail interno "<usuario>@qg-do-cla.app" (nunca recebe e-mail).
+-- =====================================================================
+alter table members_access add column if not exists username text;
+create unique index if not exists members_access_username_idx on members_access (lower(username)) where username is not null;
+
+create or replace function admin_create_user(p_username text, p_password text, p_is_admin boolean default false,
+                                             p_nome text default null, p_player_tag text default null)
+returns text
+language plpgsql security definer set search_path = public, extensions, auth as $$
+declare
+  v_user  text := lower(trim(p_username));
+  v_email text;
+  v_id    uuid := gen_random_uuid();
+begin
+  if not is_admin() then raise exception 'Só admins podem cadastrar usuários'; end if;
+  if v_user !~ '^[a-z0-9._-]{3,24}$' then
+    raise exception 'Usuário inválido: use de 3 a 24 letras minúsculas, números, ponto, traço ou _';
+  end if;
+  if length(coalesce(p_password, '')) < 6 then raise exception 'A senha precisa ter pelo menos 6 caracteres'; end if;
+  v_email := v_user || '@qg-do-cla.app';
+  if exists (select 1 from auth.users where lower(email) = v_email) then raise exception 'Esse usuário já existe'; end if;
+
+  insert into auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
+                          raw_app_meta_data, raw_user_meta_data, created_at, updated_at,
+                          confirmation_token, recovery_token, email_change_token_new, email_change)
+  values ('00000000-0000-0000-0000-000000000000', v_id, 'authenticated', 'authenticated', v_email,
+          crypt(p_password, gen_salt('bf')), now(),
+          '{"provider":"email","providers":["email"]}'::jsonb, jsonb_build_object('username', v_user, 'nome', p_nome),
+          now(), now(), '', '', '', '');
+  insert into auth.identities (id, user_id, provider_id, identity_data, provider, last_sign_in_at, created_at, updated_at)
+  values (gen_random_uuid(), v_id, v_id::text,
+          jsonb_build_object('sub', v_id::text, 'email', v_email, 'email_verified', true), 'email', now(), now(), now());
+
+  insert into members_access (email, is_admin, username, nome, player_tag)
+  values (v_email, coalesce(p_is_admin, false), v_user, nullif(trim(p_nome), ''), nullif(trim(p_player_tag), ''))
+  on conflict (email) do update set is_admin = excluded.is_admin, username = excluded.username,
+    nome = excluded.nome, player_tag = excluded.player_tag;
+  return v_user;
+end $$;
+
+create or replace function admin_set_password(p_email text, p_password text)
+returns void
+language plpgsql security definer set search_path = public, extensions, auth as $$
+begin
+  if not is_admin() then raise exception 'Só admins podem trocar a senha de outros'; end if;
+  if length(coalesce(p_password, '')) < 6 then raise exception 'A senha precisa ter pelo menos 6 caracteres'; end if;
+  update auth.users set encrypted_password = crypt(p_password, gen_salt('bf')), updated_at = now()
+  where lower(email) = lower(p_email);
+  if not found then raise exception 'Usuário não encontrado'; end if;
+end $$;
+
+create or replace function admin_delete_user(p_email text)
+returns void
+language plpgsql security definer set search_path = public, auth as $$
+begin
+  if not is_admin() then raise exception 'Só admins podem remover usuários'; end if;
+  if lower(p_email) = lower(coalesce(auth.jwt() ->> 'email', '')) then raise exception 'Você não pode remover a própria conta'; end if;
+  delete from members_access where lower(email) = lower(p_email);
+  delete from auth.users where lower(email) = lower(p_email) and email like '%@qg-do-cla.app';
+end $$;
+
+revoke all on function admin_create_user(text, text, boolean, text, text) from public, anon;
+revoke all on function admin_set_password(text, text) from public, anon;
+revoke all on function admin_delete_user(text) from public, anon;
+grant execute on function admin_create_user(text, text, boolean, text, text) to authenticated;
+grant execute on function admin_set_password(text, text) to authenticated;
+grant execute on function admin_delete_user(text) to authenticated;
 
 -- =====================================================================
 -- Estatísticas de guerra por jogador

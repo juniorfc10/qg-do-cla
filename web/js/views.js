@@ -14,42 +14,54 @@ const STAR_COLORS = ["var(--ruim)", "var(--sol-t)", "var(--sol-f)"];
 // =====================================================================
 export function login(root, app, msg = "") {
   let email = "";
+  const inApp = /QGdoClaApp/.test(navigator.userAgent);
   const render = (step, info = msg) => {
     root.innerHTML = `
     <div class="login"><div class="box">
       <div class="brand"><div class="brand-mark">QG</div><b>${esc(app)}</b></div>
       <div class="card stack">
-        ${step === "email" ? `
-          <div><h2>Entrar</h2><div class="muted" style="font-size:13.5px;margin-top:4px">Você recebe um link (e um código) no e-mail. Sem senha.</div></div>
+        ${step === "senha" ? `
+          <div><h2>Entrar</h2><div class="muted" style="font-size:13.5px;margin-top:4px">Use o usuário e a senha que o admin do clã cadastrou para você.</div></div>
+          <form id="f" class="stack">
+            <div class="field"><label for="us">Usuário</label><input id="us" class="input" required autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="seu.usuario"></div>
+            <div class="field"><label for="pw">Senha</label><input id="pw" class="input" type="password" required autocomplete="current-password" placeholder="••••••"></div>
+            <button class="btn primary" type="submit">Entrar</button>
+          </form>
+          <button class="btn ghost sm" type="button" id="toEmail" style="justify-self:center">Entrar com código por e-mail</button>` : step === "email" ? `
+          <div><h2>Código por e-mail</h2><div class="muted" style="font-size:13.5px;margin-top:4px">Para quem entra com e-mail (admins). Você recebe um código no e-mail.</div></div>
           <form id="f" class="stack">
             <div class="field"><label for="em">E-mail</label><input id="em" class="input" type="email" required autocomplete="email" placeholder="seu@email.com" value="${esc(email)}"></div>
-            <button class="btn primary" type="submit">Enviar link de acesso</button>
-          </form>` : `
-          <div><h2>Confira seu e-mail</h2><div class="muted" style="font-size:13.5px;margin-top:4px">Mandamos para <b class="ink2">${esc(email)}</b>. Toque no link — ou digite aqui o código de 6 dígitos.</div></div>
+            <button class="btn primary" type="submit">Enviar código</button>
+          </form>
+          <button class="btn ghost sm" type="button" id="toSenha" style="justify-self:center">Voltar para usuário e senha</button>` : `
+          <div><h2>Confira seu e-mail</h2><div class="muted" style="font-size:13.5px;margin-top:4px">Mandamos para <b class="ink2">${esc(email)}</b>. Digite o código de 6 dígitos (ou toque no link do e-mail).</div></div>
           <form id="f" class="stack">
             <div class="field"><label for="cd">Código</label><input id="cd" class="input num" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="123456" required></div>
             <button class="btn primary" type="submit">Entrar</button>
-            <button class="btn ghost" type="button" id="back">Usar outro e-mail</button>
-          </form>`}
-        ${info ? `<div class="muted" style="font-size:13px">${esc(info)}</div>` : ""}
+          </form>
+          <button class="btn ghost sm" type="button" id="toSenha" style="justify-self:center">Voltar para usuário e senha</button>`}
+        ${info ? `<div class="${/incorret|inválid|erro/i.test(info) ? "bad-txt" : "muted"}" style="font-size:13px">${esc(info)}</div>` : ""}
       </div>
-      ${/QGdoClaApp/.test(navigator.userAgent) ? "" : `<a class="btn ghost" href="app/qg-do-cla.apk" style="justify-self:center">Baixar o app para Android</a>`}
+      ${inApp ? "" : `<a class="btn ghost" href="app/qg-do-cla.apk" style="justify-self:center">Baixar o app para Android</a>`}
     </div></div>`;
+    root.querySelector("#toEmail")?.addEventListener("click", () => render("email", ""));
+    root.querySelector("#toSenha")?.addEventListener("click", () => render("senha", ""));
     const f = root.querySelector("#f");
-    root.querySelector("#back")?.addEventListener("click", () => render("email", ""));
     f.addEventListener("submit", async (e) => {
       e.preventDefault();
       const btn = f.querySelector("button[type=submit]");
       btn.disabled = true;
       try {
-        if (step === "email") {
+        if (step === "senha") {
+          await api.loginPassword(f.querySelector("#us").value, f.querySelector("#pw").value);
+          location.hash = "#/"; location.reload();
+        } else if (step === "email") {
           email = f.querySelector("#em").value.trim();
           await api.sendLogin(email);
           render("code", "");
         } else {
           await api.verifyCode(email, f.querySelector("#cd").value);
-          location.hash = "#/";
-          location.reload();
+          location.hash = "#/"; location.reload();
         }
       } catch (err) {
         btn.disabled = false;
@@ -57,7 +69,7 @@ export function login(root, app, msg = "") {
       }
     });
   };
-  render("email");
+  render("senha");
 }
 
 export function noAccess(root, email) {
@@ -452,7 +464,7 @@ function fmtSpan(ms) {
 }
 const clashOfStatsUrl = (p) => `https://www.clashofstats.com/players/${encodeURIComponent(String(p.name || "").toLowerCase().replace(/\s+/g, "-").replace(/[^\p{L}\p{N}.\-_]/gu, "") || "jogador")}-${p.tag.replace("#", "")}/history/`;
 
-export async function playerDetail(view, { params: [tag] }) {
+export async function playerDetail(view, { params: [tag], me }) {
   const [p, snaps, hist, bon, ups, stays] = await Promise.all([
     api.player(tag), api.snapshots(tag), api.playerWarHistory(tag), api.bonuses({ player: tag }).catch(() => []),
     api.playerUpgrades(tag).catch(() => []), api.playerClanLog(tag).catch(() => []),
@@ -564,8 +576,8 @@ export async function playerDetail(view, { params: [tag] }) {
           <span>${esc(ROLE_LABEL[p.role] || p.role || "")}</span>
           ${p.league_name ? `<span>${esc(p.league_name)}</span>` : ""}${p.in_clan ? "" : `<span class="bad-txt">fora dos clãs</span>`}
           <span>${p.war_preference === "out" ? "Fora de guerra" : "Disponível p/ guerra"}</span>
-          <a href="#/bonus" class="clan-pill" style="background:var(--sol-t);color:var(--sol-i)">Bônus da liga: ${bonSent.length
-            ? `${bonSent.length}× · último ${seasonLabel(bonSent.map((b) => b.season).sort().pop())}` : "nunca recebeu"}${bonNext ? ` · na fila (${seasonLabel(bonNext.season)})` : ""}</a></div></div>
+          ${me?.admin ? `<a href="#/bonus" class="clan-pill" style="background:var(--sol-t);color:var(--sol-i)">Bônus da liga: ${bonSent.length
+            ? `${bonSent.length}× · último ${seasonLabel(bonSent.map((b) => b.season).sort().pop())}` : "nunca recebeu"}${bonNext ? ` · na fila (${seasonLabel(bonNext.season)})` : ""}</a>` : ""}</div></div>
     </div>
     <div class="kpis">
       ${kpi("Heróis", pct(heroPct(p)), `do máximo para CV${p.th_level}`)}
@@ -817,46 +829,142 @@ export async function publicReport(root, slug) {
 }
 
 // =====================================================================
-// Acesso (admins)
+// Gestão de usuários (admins)
 // =====================================================================
+const genPass = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => "abcdefghjkmnpqrstuvwxyz23456789"[b % 31]).join("");
+const siteUrl = () => location.origin + location.pathname;
+
 export async function access(view, { me }) {
   if (!me.admin) { view.innerHTML = empty("Só admins podem gerenciar o acesso"); return; }
+  let created = null;
   const draw = async () => {
-    const list = await api.access();
+    const [list, players] = await Promise.all([api.access(), api.players({ all: false })]);
+    const pName = new Map(players.map((p) => [p.tag, p.name]));
+    const admins = list.filter((a) => a.is_admin).length;
     view.innerHTML = `
-    <div class="topbar"><div><h1>Acesso</h1><div class="sub">Quem do core pode entrar no app. A pessoa entra com o e-mail liberado aqui.</div></div></div>
-    <div class="grid g2" style="align-items:start">
-      <form class="card stack" id="af">
-        <h3>Liberar e-mail</h3>
-        <div class="field"><label for="ae">E-mail</label><input class="input" id="ae" type="email" required placeholder="colider@gmail.com"></div>
-        <label class="check"><input type="checkbox" id="aa"> Admin (pode liberar outros e-mails)</label>
-        <button class="btn primary" type="submit">Liberar</button>
-      </form>
+    <div class="topbar"><div><h1>Gestão</h1><div class="sub">Quem entra no app e o que cada um pode fazer</div></div></div>
+    <div class="stack">
+      <div class="kpis">
+        ${kpi("Usuários", n0(list.length), "com acesso ao app")}
+        ${kpi("Admins", n0(admins), "veem e editam tudo")}
+        ${kpi("Membros", n0(list.length - admins), "veem rankings e o básico")}
+        ${kpi("Com jogador vinculado", n0(list.filter((a) => a.player_tag).length), "e-mail ligado a uma vila")}
+      </div>
+      <div class="grid g2" style="align-items:start">
+        <form class="card stack" id="nf">
+          <div class="card-h" style="margin:0"><h3>Novo usuário</h3></div>
+          <div class="grid g2" style="gap:12px">
+            <div class="field"><label for="nu">Usuário</label><input class="input" id="nu" required autocapitalize="none" spellcheck="false" placeholder="ex.: joao.silva" pattern="[a-zA-Z0-9._-]{3,24}"></div>
+            <div class="field"><label for="np">Senha</label>
+              <div style="display:flex;gap:6px"><input class="input" id="np" required minlength="6" value="${genPass()}"><button class="btn sm" type="button" id="gen" title="Gerar outra senha">Gerar</button></div></div>
+          </div>
+          <div class="field"><label for="nn">Nome ou apelido</label><input class="input" id="nn" placeholder="Opcional, para identificar"></div>
+          <div class="field"><label for="nj">Jogador vinculado</label>
+            <select class="select" id="nj"><option value="">Nenhum</option>${players.map((p) => `<option value="${esc(p.tag)}">${esc(p.name)} · CV${p.th_level}${p.clan_name ? ` · ${esc(p.clan_name)}` : ""}</option>`).join("")}</select></div>
+          <div class="field"><label>Perfil</label>
+            <div class="seg" id="nr"><button type="button" data-v="membro" class="on">Membro</button><button type="button" data-v="admin">Admin</button></div></div>
+          <button class="btn primary" type="submit">Cadastrar</button>
+          ${created ? `<div class="card" style="background:var(--menta-t);color:var(--menta-i);padding:14px;border-radius:16px;box-shadow:none">
+            <b>Usuário criado.</b> Mande estes dados para a pessoa:
+            <pre id="cred" style="white-space:pre-wrap;margin:8px 0;font:13px/1.5 var(--font)">${esc(created)}</pre>
+            <button class="btn sm" type="button" id="copyCred">Copiar</button></div>` : ""}
+        </form>
+        <div class="card">
+          <div class="card-h"><h3>O que cada perfil pode fazer</h3></div>
+          <div class="list">
+            <div class="row"><span class="type cwl">Admin</span><div class="grow"><div class="sub" style="color:var(--tinta-2)">Vê tudo e edita tudo: visão geral, guerras, jogadores, bônus da liga, relatórios e esta gestão de usuários.</div></div></div>
+            <div class="row"><span class="type normal">Membro</span><div class="grow"><div class="sub" style="color:var(--tinta-2)">Só visualiza: visão geral (Top 5, liga do mês, composição), ranking de guerras e perfil dos jogadores. Não vê bônus, relatórios nem esta tela.</div></div></div>
+          </div>
+          <div class="muted" style="font-size:12px;margin-top:10px">Cada pessoa pode trocar a própria senha em "Minha conta" (toque no seu nome no topo).</div>
+        </div>
+      </div>
       <div class="card">
-        <div class="card-h"><h3>Liberados</h3><span class="hint">${list.length}</span></div>
-        <div class="list">${list.map((a) => `
-          <div class="row"><div class="grow"><div class="title">${esc(a.email)}</div><div class="sub">${a.is_admin ? "Admin" : "Leitura"} · desde ${date(a.created_at)}</div></div>
-            ${a.email === me.email ? `<span class="muted" style="font-size:12px">você</span>` : `
-            <button class="btn sm ghost" data-admin="${esc(a.email)}" data-v="${a.is_admin ? 0 : 1}">${a.is_admin ? "Tirar admin" : "Tornar admin"}</button>
-            <button class="btn sm ghost danger" data-del="${esc(a.email)}">Remover</button>`}
-          </div>`).join("")}</div>
+        <div class="card-h"><h3>Usuários</h3><span class="hint">${list.length}</span></div>
+        <div class="list">${list.map((a) => {
+          const isMe = a.email === me.email;
+          return `<div class="row act">
+            <div class="avatar" style="flex:none">${esc(((a.nome || a.username || a.email)[0] || "?").toUpperCase())}</div>
+            <div class="grow"><div class="title">${esc(a.username || a.email)}${a.nome ? ` <span class="muted" style="font-weight:400">· ${esc(a.nome)}</span>` : ""}</div>
+              <div class="sub"><span class="type ${a.is_admin ? "cwl" : "normal"}">${a.is_admin ? "Admin" : "Membro"}</span>
+                ${a.player_tag ? `<span>vila: ${esc(pName.get(a.player_tag) || a.player_tag)}</span>` : ""}
+                <span>${a.username ? "usuário e senha" : "entra por e-mail"}</span></div></div>
+            ${isMe ? `<span class="muted" style="font-size:12px">você</span>` : `
+              <button class="btn sm ghost" data-admin="${esc(a.email)}" data-v="${a.is_admin ? 0 : 1}">${a.is_admin ? "Tornar membro" : "Tornar admin"}</button>
+              ${a.username ? `<button class="btn sm ghost" data-pw="${esc(a.email)}" data-u="${esc(a.username)}">Nova senha</button>` : ""}
+              <button class="btn sm ghost danger" data-del="${esc(a.email)}">Remover</button>`}
+          </div>`;
+        }).join("")}</div>
       </div>
     </div>`;
-    view.querySelector("#af").addEventListener("submit", async (e) => {
-      e.preventDefault();
-      try { await api.addAccess(view.querySelector("#ae").value, view.querySelector("#aa").checked); toast("E-mail liberado"); draw(); }
-      catch (err) { toast("Erro: " + err.message); }
-    });
-    view.querySelectorAll("[data-del]").forEach((b) => b.addEventListener("click", async () => {
-      if (!confirm(`Remover o acesso de ${b.dataset.del}?`)) return;
-      await api.removeAccess(b.dataset.del); draw();
+
+    let role = "membro";
+    view.querySelector("#gen").addEventListener("click", () => { view.querySelector("#np").value = genPass(); });
+    view.querySelectorAll("#nr button").forEach((b) => b.addEventListener("click", () => {
+      role = b.dataset.v; view.querySelectorAll("#nr button").forEach((x) => x.classList.toggle("on", x === b));
     }));
+    view.querySelector("#copyCred")?.addEventListener("click", () => copy(view.querySelector("#cred").textContent, "Dados copiados"));
+    view.querySelector("#nf").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const btn = e.target.querySelector("button[type=submit]");
+      const username = view.querySelector("#nu").value.trim().toLowerCase();
+      const password = view.querySelector("#np").value;
+      btn.disabled = true;
+      try {
+        await api.adminCreateUser({ username, password, isAdmin: role === "admin", nome: view.querySelector("#nn").value.trim(), playerTag: view.querySelector("#nj").value });
+        created = `QG do Clã\nSite/app: ${siteUrl()}\nUsuário: ${username}\nSenha: ${password}\nPerfil: ${role === "admin" ? "Admin" : "Membro"}`;
+        toast("Usuário criado");
+        draw();
+      } catch (err) { btn.disabled = false; toast(err.message.replace(/^.*?: /, "")); }
+    });
     view.querySelectorAll("[data-admin]").forEach((b) => b.addEventListener("click", async () => {
-      await api.setAdmin(b.dataset.admin, b.dataset.v === "1"); draw();
+      await api.setAdmin(b.dataset.admin, b.dataset.v === "1"); toast("Perfil alterado"); created = null; draw();
+    }));
+    view.querySelectorAll("[data-pw]").forEach((b) => b.addEventListener("click", async () => {
+      if (b.dataset.confirm !== "1") { b.dataset.confirm = "1"; b.textContent = "Confirmar nova senha"; setTimeout(() => { b.dataset.confirm = ""; b.textContent = "Nova senha"; }, 3500); return; }
+      const pw = genPass();
+      try {
+        await api.adminSetPassword(b.dataset.pw, pw);
+        created = `QG do Clã\nSite/app: ${siteUrl()}\nUsuário: ${b.dataset.u}\nNova senha: ${pw}`;
+        toast("Senha trocada"); draw();
+      } catch (err) { toast(err.message); }
+    }));
+    view.querySelectorAll("[data-del]").forEach((b) => b.addEventListener("click", async () => {
+      if (b.dataset.confirm !== "1") { b.dataset.confirm = "1"; b.textContent = "Confirmar"; setTimeout(() => { b.dataset.confirm = ""; b.textContent = "Remover"; }, 3500); return; }
+      try { await api.adminDeleteUser(b.dataset.del); toast("Usuário removido"); created = null; draw(); }
+      catch (err) { toast(err.message); }
     }));
   };
   view.innerHTML = spinner();
   await draw();
+}
+
+// =====================================================================
+// Minha conta (todos)
+// =====================================================================
+export async function account(view, { me }) {
+  view.innerHTML = `
+  <div class="topbar"><div><h1>Minha conta</h1><div class="sub">${esc(me.email?.endsWith("@qg-do-cla.app") ? me.email.split("@")[0] : me.email || "")} · ${me.admin ? "Admin" : "Membro"}</div></div></div>
+  <div class="grid g2" style="align-items:start">
+    <form class="card stack" id="pf">
+      <h3>Trocar senha</h3>
+      <div class="field"><label for="p1">Nova senha</label><input class="input" id="p1" type="password" minlength="6" required autocomplete="new-password"></div>
+      <div class="field"><label for="p2">Repita a nova senha</label><input class="input" id="p2" type="password" minlength="6" required autocomplete="new-password"></div>
+      <button class="btn primary" type="submit">Salvar senha</button>
+      ${me.email && !me.email.endsWith("@qg-do-cla.app") ? `<div class="muted" style="font-size:12.5px">Depois de definir a senha, você pode entrar com o seu e-mail e essa senha, sem esperar código.</div>` : ""}
+    </form>
+    <div class="card stack">
+      <h3>Sair</h3>
+      <div class="muted" style="font-size:13px">Encerra a sessão neste aparelho.</div>
+      <button class="btn danger" data-act="logout" style="justify-self:start">Sair da conta</button>
+    </div>
+  </div>`;
+  view.querySelector("#pf").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const a = view.querySelector("#p1").value, b = view.querySelector("#p2").value;
+    if (a !== b) { toast("As senhas não são iguais"); return; }
+    try { await api.changeMyPassword(a); toast("Senha salva"); e.target.reset(); }
+    catch (err) { toast("Erro: " + err.message); }
+  });
 }
 
 // =====================================================================
