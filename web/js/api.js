@@ -100,16 +100,15 @@ const supabaseBackend = {
   },
 
   // ---------- dados ----------
-  clans() { return rest("clan?select=*&order=position.asc.nullslast,name.asc"); },
+  async clan() { return (await rest("clan?select=*&limit=1"))?.[0] || null; },
   async lastRun() { return (await rest("collector_runs?select=*&ok=eq.true&order=finished_at.desc&limit=1"))?.[0] || null; },
-  players({ all = false, clan } = {}) {
-    return rest(`players?select=*${all ? "" : "&in_clan=eq.true"}${clan ? `&clan_tag=eq.${q(clan)}` : ""}&order=th_level.desc,exp_level.desc`);
+  players({ all = false } = {}) {
+    return rest(`players?select=*${all ? "" : "&in_clan=eq.true"}&order=th_level.desc,exp_level.desc`);
   },
   async player(tag) { return (await rest(`players?select=*&tag=eq.${q(tag)}`))?.[0] || null; },
   snapshots(tag) { return rest(`player_snapshots?select=*&player_tag=eq.${q(tag)}&order=snap_date.asc`); },
-  wars({ from, to, types, clan, limit = 500 } = {}) {
+  wars({ from, to, types, limit = 500 } = {}) {
     let p = `wars?select=*&order=start_time.desc.nullslast&limit=${limit}`;
-    if (clan) p += `&clan_tag=eq.${q(clan)}`;
     if (types?.length) p += `&war_type=in.(${types.join(",")})`;
     if (from) p += `&start_time=gte.${q(iso(from))}`;
     if (to) p += `&start_time=lt.${q(iso(to))}`;
@@ -123,17 +122,15 @@ const supabaseBackend = {
     ]);
     return { war: w?.[0] || null, members, attacks };
   },
-  warStats({ from, to, types, clan = null }) {
-    return rest("rpc/war_player_stats", { method: "POST", body: { p_from: iso(from), p_to: iso(to), p_types: types, p_clan: clan || null } });
+  warStats({ from, to, types }) {
+    return rest("rpc/war_player_stats", { method: "POST", body: { p_from: iso(from), p_to: iso(to), p_types: types } });
   },
   async playerWarHistory(tag) {
-    const W = "wars(id,war_type,start_time,opponent_name,clan_name,clan_tag,state,attacks_per_member)";
-    const [attacks, defs, parts] = await Promise.all([
-      rest(`war_attacks?select=*,${W}&attacker_tag=eq.${q(tag)}&side=eq.clan`),
-      rest(`war_attacks?select=*,${W}&defender_tag=eq.${q(tag)}&side=eq.opponent`),
-      rest(`war_members?select=war_id,attacks_used,th_level,map_position,${W}&player_tag=eq.${q(tag)}&side=eq.clan`),
+    const [attacks, defs] = await Promise.all([
+      rest(`war_attacks?select=*,wars(id,war_type,start_time,opponent_name,state)&attacker_tag=eq.${q(tag)}&side=eq.clan`),
+      rest(`war_attacks?select=*,wars(id,war_type,start_time,opponent_name,state)&defender_tag=eq.${q(tag)}&side=eq.opponent`),
     ]);
-    return { attacks, defs, parts };
+    return { attacks, defs };
   },
 
   // ---------- relatórios ----------

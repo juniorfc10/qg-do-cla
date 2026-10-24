@@ -71,12 +71,12 @@ export function noAccess(root, email) {
 // =====================================================================
 // Visão geral
 // =====================================================================
-export async function overview(view, { clan, clans, clanTag }) {
+export async function overview(view, { clan }) {
   const { from, to } = periodRange("30");
-  const [players, wars, stats, wars30] = await Promise.all([
-    api.players({ clan: clanTag }), api.wars({ limit: 8, clan: clanTag }),
-    api.warStats({ from, to, types: ALL_TYPES, clan: clanTag }), api.wars({ from, to, clan: clanTag }),
+  const [players, wars, stats] = await Promise.all([
+    api.players(), api.wars({ limit: 8 }), api.warStats({ from, to, types: ALL_TYPES }),
   ]);
+  const wars30 = await api.wars({ from, to });
   const sum = warSummary(wars30, stats);
   const dist = thDistribution(players);
   const avgTh = players.length ? players.reduce((a, p) => a + p.th_level, 0) / players.length : null;
@@ -84,8 +84,7 @@ export async function overview(view, { clan, clans, clanTag }) {
 
   view.innerHTML = `
   <div class="stack">
-    ${clan || clans.length < 2 ? clanHero(clan || clans[0], players.length)
-      : `<div class="grid g2">${clans.map((c) => clanHero(c, players.filter((p) => p.clan_tag === c.tag).length, true)).join("")}</div>`}
+    ${clanHero(clan, players.length)}
     <div class="kpis">
       ${kpi("Membros", n0(players.length), `${dist.length} níveis de CV diferentes`)}
       ${kpi("CV médio", n1(avgTh), `Maior CV${dist[0]?.th ?? "—"} · ${dist[0]?.count ?? 0} jogador(es)`)}
@@ -103,7 +102,7 @@ export async function overview(view, { clan, clans, clanTag }) {
           ${top.length ? top.map((s, i) => `
             <a class="row" href="#/jogador/${encodeURIComponent(s.player_tag)}">
               <span class="muted num" style="width:16px">${i + 1}</span>${th(s.th_level)}
-              <div class="grow"><div class="title">${esc(s.name)}</div><div class="sub">${s.attacks_used} ataques · ${pct(s.triple_rate)} triplas${!clanTag && clans.length > 1 && s.clan_name ? ` · ${esc(s.clan_name)}` : ""}</div></div>
+              <div class="grow"><div class="title">${esc(s.name)}</div><div class="sub">${s.attacks_used} ataques · ${pct(s.triple_rate)} triplas</div></div>
               <div class="score">${n2(s.avg_stars)}<span class="muted" style="font-size:13px"> ★</span></div>
             </a>`).join("") : empty("Sem ataques no período")}
         </div>
@@ -121,7 +120,7 @@ export async function overview(view, { clan, clans, clanTag }) {
       </div>
       <div class="card">
         <div class="card-h"><h3>Últimas guerras</h3><a class="hint" href="#/guerras">ver todas →</a></div>
-        ${warList(wars, !clanTag && clans.length > 1)}
+        ${warList(wars)}
       </div>
     </div>
   </div>`;
@@ -132,7 +131,7 @@ export async function overview(view, { clan, clans, clanTag }) {
   })));
 }
 
-function clanHero(clan, members, compact = false) {
+function clanHero(clan, members) {
   if (!clan) return `<div class="card">${empty("Clã ainda não coletado", "Rode o coletor uma vez para preencher os dados.")}</div>`;
   const badge = clan.badge_url ? `<img src="${esc(clan.badge_url)}" alt="">` : `<div class="badge-ph">${esc((clan.name || "?")[0])}</div>`;
   return `
@@ -143,7 +142,7 @@ function clanHero(clan, members, compact = false) {
       <div class="meta"><span class="num">${esc(clan.tag)}</span><span>Nível ${n0(clan.clan_level)}</span>
         ${clan.war_league ? `<span>Liga de guerra: ${esc(clan.war_league)}</span>` : ""}<span>${n0(members ?? clan.members)}/50 membros</span></div>
     </div>
-    <div class="record" ${compact ? 'style="display:none"' : ""}>
+    <div class="record">
       <div class="big num">${n0(clan.war_wins)}<span class="muted" style="font-size:16px"> vitórias</span></div>
       <div class="muted" style="font-size:13px">${n0(clan.war_losses)} derrotas · ${n0(clan.war_ties)} empates · sequência ${n0(clan.war_win_streak)}</div>
     </div>
@@ -152,13 +151,13 @@ function clanHero(clan, members, compact = false) {
 
 const kpi = (label, value, foot = "") => `<div class="kpi"><div class="label">${esc(label)}</div><div class="value num">${value}</div><div class="foot">${esc(foot)}</div></div>`;
 
-function warList(wars, showClan = false) {
+function warList(wars) {
   if (!wars.length) return empty("Nenhuma guerra registrada ainda", "Elas aparecem aqui conforme o coletor roda.");
   return `<div class="list">${wars.map((w) => `
     <a class="row" href="#/guerra/${encodeURIComponent(w.id)}">
       <div class="grow">
         <div class="title">vs ${esc(w.opponent_name || "?")}</div>
-        <div class="sub">${typeChip(w.war_type)} · ${date(w.start_time)} · ${w.team_size}×${w.team_size}${w.cwl_round ? ` · rodada ${w.cwl_round}` : ""}${showClan ? ` · <span class="clan-pill">${esc(w.clan_name)}</span>` : ""}</div>
+        <div class="sub">${typeChip(w.war_type)} · ${date(w.start_time)} · ${w.team_size}×${w.team_size}${w.cwl_round ? ` · rodada ${w.cwl_round}` : ""}</div>
       </div>
       <div style="text-align:right">
         <div class="score num">${n0(w.clan_stars)}<span class="muted" style="font-size:14px"> × ${n0(w.opponent_stars)}</span></div>
@@ -186,13 +185,13 @@ const COLS = [
   ["avg_stars_conceded", "Defesa ★", (s) => n2(s.avg_stars_conceded), "r"],
 ];
 
-export async function wars(view, { clanTag, clans }) {
+export async function wars(view) {
   const draw = async () => {
     const { from, to } = periodRange(warState.period);
     view.innerHTML = filtersHtml() + spinner();
     bindFilters();
     if (!warState.types.length) { view.querySelector(".spinner").outerHTML = empty("Escolha ao menos um tipo de guerra"); return; }
-    const [ws, stats] = await Promise.all([api.wars({ from, to, types: warState.types, clan: clanTag }), api.warStats({ from, to, types: warState.types, clan: clanTag })]);
+    const [ws, stats] = await Promise.all([api.wars({ from, to, types: warState.types }), api.warStats({ from, to, types: warState.types })]);
     const rows = stats.filter((s) => !warState.onlyCurrent || s.in_clan);
     const sum = warSummary(ws, stats);
     const k = warState.sort, d = warState.dir;
@@ -229,7 +228,7 @@ export async function wars(view, { clanTag, clans }) {
         <div class="muted" style="font-size:12px;margin-top:10px">↑ / = / ↓: ataques em CV maior, igual ou menor que o seu. Defesa ★: média de estrelas que o inimigo tirou de você.</div>`
         : empty("Nenhum ataque no período")}
       </div>
-      <div class="card"><div class="card-h"><h3>Guerras do período</h3></div>${warList(ws, !clanTag && clans.length > 1)}</div>
+      <div class="card"><div class="card-h"><h3>Guerras do período</h3></div>${warList(ws)}</div>
     </div>`;
     view.querySelectorAll("th[data-sort]").forEach((el) => el.addEventListener("click", () => {
       const key = el.dataset.sort;
@@ -325,9 +324,8 @@ export async function warDetail(view, { params: [id] }) {
 // =====================================================================
 const plState = { q: "", th: "all", sort: "th" };
 
-export async function players(view, { clanTag, clans }) {
-  const list = await api.players({ clan: clanTag });
-  const showClan = !clanTag && clans.length > 1;
+export async function players(view) {
+  const list = await api.players();
   const ths = [...new Set(list.map((p) => p.th_level))].sort((a, b) => b - a);
   const draw = () => {
     const q = plState.q.trim().toLowerCase();
@@ -343,7 +341,7 @@ export async function players(view, { clanTag, clans }) {
     view.querySelector("#plist").innerHTML = rows.length ? rows.map((p) => `
       <a class="pcard" href="#/jogador/${encodeURIComponent(p.tag)}">
         <div class="top">${th(p.th_level)}<div class="grow" style="flex:1;min-width:0"><div class="pname" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(p.name)}</div>
-          <div class="tag">${esc(ROLE_LABEL[p.role] || p.role || "")} · ${esc(p.tag)}${showClan && p.clan_name ? ` · ${esc(p.clan_name)}` : ""}</div></div>
+          <div class="tag">${esc(ROLE_LABEL[p.role] || p.role || "")} · ${esc(p.tag)}</div></div>
           <div style="text-align:right"><div style="font:700 18px var(--font-display)" class="num">${pct(heroPct(p))}</div><div class="tag">heróis</div></div></div>
         <div class="heroes">${(p.heroes || []).map((h) => `<span class="hero-pill" title="${esc(HERO_LABEL[h.name] || h.name)}">${esc(HERO_SHORT[h.name] || h.name.slice(0, 2))} <b>${h.level}</b>/${h.max}</span>`).join("")}</div>
         <div class="stats"><span>XP <b class="num">${n0(p.exp_level)}</b></span><span>🏆 <b class="num">${n0(p.trophies)}</b></span><span>★ guerra <b class="num">${n0(p.war_stars)}</b></span><span>Doações <b class="num">${n0(p.donations)}</b></span></div>
@@ -370,90 +368,24 @@ export async function players(view, { clanTag, clans }) {
 // =====================================================================
 // Ficha do jogador
 // =====================================================================
-const SUPER_TROOPS = new Set(["Super Barbarian", "Super Archer", "Super Giant", "Sneaky Goblin", "Super Wall Breaker", "Rocket Balloon",
-  "Super Wizard", "Super Dragon", "Inferno Dragon", "Super Minion", "Super Valkyrie", "Super Witch", "Ice Hound", "Super Bowler",
-  "Super Miner", "Super Hog Rider", "Super Yeti"]);
-const SIEGE = new Set(["Wall Wrecker", "Battle Blimp", "Stone Slammer", "Siege Barracks", "Log Launcher", "Flame Flinger", "Battle Drill", "Troop Launcher"]);
-const PETS = new Set(["L.A.S.S.I", "Electro Owl", "Mighty Yak", "Unicorn", "Frosty", "Diggy", "Poison Lizard", "Phoenix", "Spirit Fox",
-  "Angry Jelly", "Sneezy"]);
-
-function unitGrid(items) {
-  if (!items?.length) return `<div class="muted" style="font-size:13px">Nada desbloqueado ainda.</div>`;
-  return `<div class="units">${items.map((u) => {
-    const max = u.level >= u.max;
-    return `<div class="unit ${max ? "max" : ""}" title="${esc(u.name)}: ${u.level}/${u.max}">
-      <div class="u-top"><span class="u-name">${esc(HERO_LABEL[u.name] || u.name)}</span><span class="u-lvl">${u.level}<span class="muted">/${u.max}</span></span></div>
-      <div class="bar"><i style="width:${u.max ? Math.min(100, (u.level / u.max) * 100) : 0}%"></i></div></div>`;
-  }).join("")}</div>`;
-}
-const maxedLabel = (items) => items?.length ? `${items.filter((u) => u.level >= u.max).length} de ${items.length} no máximo` : "";
-const sumPct = (items) => {
-  const m = (items || []).reduce((a, u) => a + (u.max || 0), 0);
-  return m ? ((items || []).reduce((a, u) => a + (u.level || 0), 0) / m) * 100 : null;
-};
-
 export async function playerDetail(view, { params: [tag] }) {
   const [p, snaps, hist] = await Promise.all([api.player(tag), api.snapshots(tag), api.playerWarHistory(tag)]);
   if (!p) { view.innerHTML = empty("Jogador não encontrado"); return; }
-
-  // ---- desempenho em guerra por tipo ----
-  const group = (list, key) => list.reduce((m, x) => (m.get(x[key]) || m.set(x[key], []).get(x[key])).push(x) && m, new Map());
-  const atkByWar = group(hist.attacks.filter((a) => a.wars), "war_id");
-  const parts = (hist.parts || []).filter((x) => x.wars && ["inWar", "warEnded"].includes(x.wars.state))
-    .sort((a, b) => new Date(b.wars.start_time) - new Date(a.wars.start_time));
+  const since = Date.now() - 90 * 864e5;
+  const atk = hist.attacks.filter((a) => a.wars && new Date(a.wars.start_time) >= since)
+    .sort((a, b) => new Date(b.wars.start_time) - new Date(a.wars.start_time) || b.attack_order - a.attack_order);
+  const defs = hist.defs.filter((a) => a.wars && new Date(a.wars.start_time) >= since);
   const avg = (arr) => (arr.length ? arr.reduce((x, y) => x + y, 0) / arr.length : null);
-  const agg = (ps) => {
-    const atks = ps.flatMap((x) => atkByWar.get(x.war_id) || []);
-    const ended = ps.filter((x) => x.wars.state === "warEnded");
-    return {
-      wars: ps.length,
-      attacks: atks.length,
-      available: ps.reduce((a, x) => a + (x.wars.attacks_per_member || 0), 0),
-      missed: ended.reduce((a, x) => a + Math.max((x.wars.attacks_per_member || 0) - x.attacks_used, 0), 0),
-      stars: avg(atks.map((a) => a.stars)),
-      destr: avg(atks.map((a) => +a.destruction)),
-      time: avg(atks.map((a) => a.duration).filter(Boolean)),
-      triples: atks.length ? (atks.filter((a) => a.stars === 3).length / atks.length) * 100 : null,
-    };
-  };
-  const rowsByType = [...ALL_TYPES, "all"].map((t) => {
-    const ps = t === "all" ? parts : parts.filter((x) => x.wars.war_type === t);
-    return { t, last: agg(ps.slice(0, 10)), all: agg(ps) };
+  const byType = ALL_TYPES.map((t) => {
+    const L = atk.filter((a) => a.wars.war_type === t);
+    return { t, n: L.length, stars: avg(L.map((a) => a.stars)), destr: avg(L.map((a) => +a.destruction)), time: avg(L.map((a) => a.duration).filter(Boolean)) };
   });
-  const trend = (a, b) => (a == null || b == null || Math.abs(a - b) < 0.1 ? "" : a > b
-    ? ` <span class="good-txt" title="acima da média geral">↑</span>` : ` <span class="bad-txt" title="abaixo da média geral">↓</span>`);
-
-  // ---- vila ----
-  const troopsAll = (p.troops || []).filter((t) => !SUPER_TROOPS.has(t.name));
-  const troops = troopsAll.filter((t) => !SIEGE.has(t.name) && !PETS.has(t.name));
-  const siege = troopsAll.filter((t) => SIEGE.has(t.name));
-  const pets = troopsAll.filter((t) => PETS.has(t.name));
-  const lab = sumPct([...troops, ...siege, ...(p.spells || [])]);
-
-  const metrics = { heroes_total: ["Níveis de heróis", (s) => s.heroes_total], war_stars: ["Estrelas de guerra", (s) => s.war_stars], trophies: ["Troféus", (s) => s.trophies] };
+  const metrics = { trophies: ["Troféus", (s) => s.trophies], war_stars: ["Estrelas de guerra", (s) => s.war_stars], heroes_total: ["Níveis de heróis", (s) => s.heroes_total] };
   let metric = "heroes_total";
-  let village = "home";
 
   const progRow = (label, level, max) => `
     <div class="prog-row"><span>${esc(label)}</span><div class="bar"><i style="width:${max ? Math.min(100, (level / max) * 100) : 0}%"></i></div>
       <span class="num" style="text-align:right">${level}<span class="muted">/${max}</span></span></div>`;
-
-  const villageHtml = () => village === "home" ? `
-      <div class="sec-h"><h4>Heróis</h4><span class="hint muted" style="font-size:12.5px">${pct(heroPct(p))} do máximo</span></div>
-      <div class="prog">${(p.heroes || []).map((h) => progRow(HERO_LABEL[h.name] || h.name, h.level, h.max)).join("") || `<div class="muted">Sem heróis.</div>`}</div>
-      ${(p.equipment || []).length ? `<div class="sec-h"><h4>Equipamentos de herói</h4><span class="muted" style="font-size:12.5px">${maxedLabel(p.equipment)}</span></div>${unitGrid(p.equipment)}` : ""}
-      <div class="sec-h"><h4>Tropas</h4><span class="muted" style="font-size:12.5px">${maxedLabel(troops)}</span></div>${unitGrid(troops)}
-      <div class="sec-h"><h4>Feitiços</h4><span class="muted" style="font-size:12.5px">${maxedLabel(p.spells)}</span></div>${unitGrid(p.spells)}
-      ${siege.length ? `<div class="sec-h"><h4>Máquinas de cerco</h4><span class="muted" style="font-size:12.5px">${maxedLabel(siege)}</span></div>${unitGrid(siege)}` : ""}
-      ${pets.length ? `<div class="sec-h"><h4>Pets</h4><span class="muted" style="font-size:12.5px">${maxedLabel(pets)}</span></div>${unitGrid(pets)}` : ""}
-      <div class="muted" style="font-size:12px;margin-top:12px">Dourado = nível máximo para o CV atual. Supertropas ficam de fora (usam o nível da tropa normal).</div>` : `
-      <div class="kpis" style="margin-bottom:4px">
-        ${kpi("Casa do Construtor", `CC${p.builder_hall ?? "—"}`, "")}
-        ${kpi("Troféus", n0(p.builder_trophies), "vila do construtor")}
-      </div>
-      <div class="sec-h"><h4>Heróis</h4></div>
-      <div class="prog">${(p.builder_heroes || []).map((h) => progRow(HERO_LABEL[h.name] || h.name, h.level, h.max)).join("") || `<div class="muted">Sem dados ainda.</div>`}</div>
-      <div class="sec-h"><h4>Tropas</h4><span class="muted" style="font-size:12.5px">${maxedLabel(p.builder_troops)}</span></div>${unitGrid(p.builder_troops)}`;
 
   view.innerHTML = `
   <div class="stack">
@@ -461,55 +393,47 @@ export async function playerDetail(view, { params: [tag] }) {
     <div class="hero">
       <div class="badge-ph" style="font-size:22px">CV${p.th_level}</div>
       <div><h1>${esc(p.name)}</h1>
-        <div class="meta"><span class="num">${esc(p.tag)}</span>${p.clan_name ? `<span class="clan-pill">${esc(p.clan_name)}</span>` : ""}
-          <span>${esc(ROLE_LABEL[p.role] || p.role || "")}</span>
-          ${p.league_name ? `<span>${esc(p.league_name)}</span>` : ""}${p.in_clan ? "" : `<span class="bad-txt">fora dos clãs</span>`}
+        <div class="meta"><span class="num">${esc(p.tag)}</span><span>${esc(ROLE_LABEL[p.role] || p.role || "")}</span>
+          ${p.league_name ? `<span>${esc(p.league_name)}</span>` : ""}${p.in_clan ? "" : `<span class="bad-txt">fora do clã</span>`}
           <span>${p.war_preference === "out" ? "Fora de guerra" : "Disponível p/ guerra"}</span></div></div>
     </div>
     <div class="kpis">
-      ${kpi("Heróis", pct(heroPct(p)), `do máximo para CV${p.th_level}`)}
-      ${kpi("Laboratório", pct(lab), "tropas, feitiços e cerco")}
-      ${kpi("★ guerra · últimas 10", n2(rowsByType[3].last.stars), `${rowsByType[3].last.attacks} ataques · ${pct(rowsByType[3].last.triples)} triplas`)}
-      ${kpi("Estrelas de guerra", n0(p.war_stars), `XP ${n0(p.exp_level)} · 🏆 ${n0(p.trophies)}`)}
+      ${kpi("Nível XP", n0(p.exp_level), `Construtor CV${p.builder_hall ?? "—"}`)}
+      ${kpi("Troféus", n0(p.trophies), `recorde ${n0(p.best_trophies)}`)}
+      ${kpi("Estrelas de guerra", n0(p.war_stars), "total na carreira")}
+      ${kpi("Doações", n0(p.donations), `recebeu ${n0(p.donations_received)}`)}
+    </div>
+    <div class="grid g2">
+      <div class="card">
+        <div class="card-h"><h3>Heróis</h3><span class="hint">${pct(heroPct(p))} do máximo</span></div>
+        <div class="prog">${(p.heroes || []).map((h) => progRow(HERO_LABEL[h.name] || h.name, h.level, h.max)).join("") || empty("Sem heróis")}</div>
+        <div class="card-h" style="margin:18px 0 10px"><h3>Laboratório</h3></div>
+        <div class="prog">
+          ${progRow("Tropas", (p.troops || []).reduce((a, t) => a + t.level, 0), (p.troops || []).reduce((a, t) => a + t.max, 0))}
+          ${progRow("Feitiços", (p.spells || []).reduce((a, t) => a + t.level, 0), (p.spells || []).reduce((a, t) => a + t.max, 0))}
+          ${(p.equipment || []).length ? progRow("Equipamentos", p.equipment.reduce((a, t) => a + t.level, 0), p.equipment.reduce((a, t) => a + t.max, 0)) : ""}
+        </div>
+        <div class="muted" style="font-size:12px;margin-top:10px">Tropas ${pct(troopPct(p))} do máximo (soma dos níveis da vila principal).</div>
+      </div>
+      <div class="card">
+        <div class="card-h"><h3>Evolução</h3><div class="seg" id="mseg">${Object.entries(metrics).map(([k, [l]]) => `<button data-m="${k}" class="${k === metric ? "on" : ""}">${l}</button>`).join("")}</div></div>
+        <div id="evo"></div>
+        <div class="muted" style="font-size:12px;margin-top:8px">Uma foto por dia, a partir do primeiro dia de coleta.</div>
+      </div>
     </div>
     <div class="card">
-      <div class="card-h"><h3>Desempenho em guerra</h3><span class="hint">desde o início da coleta</span></div>
-      ${parts.length ? `<div class="table-wrap"><table>
-        <thead><tr><th>Tipo</th><th class="r">Guerras</th><th class="r">★ últimas 10</th><th class="r">★ geral</th><th class="r">Destr.</th><th class="r">Tempo</th><th class="r">Triplas</th><th class="r">Perdidos</th></tr></thead>
-        <tbody>${rowsByType.map(({ t, last, all }) => `<tr${t === "all" ? ' style="font-weight:650"' : ""}>
-          <td>${t === "all" ? "Todas" : typeChip(t)}</td><td class="r">${all.wars}</td>
-          <td class="r"><b>${n2(last.stars)}</b>${trend(last.stars, all.stars)}</td><td class="r">${n2(all.stars)}</td>
-          <td class="r">${pct(all.destr, 1)}</td><td class="r">${dur(all.time)}</td><td class="r">${pct(all.triples)}</td>
-          <td class="r">${all.missed ? `<span class="bad-txt">${all.missed}</span>` : "0"}<span class="muted">/${all.available}</span></td></tr>`).join("")}</tbody>
+      <div class="card-h"><h3>Guerra · últimos 90 dias</h3><span class="hint">${atk.length} ataques · ${defs.length} defesas</span></div>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Tipo</th><th class="r">Ataques</th><th class="r">★ média</th><th class="r">Destr. média</th><th class="r">Tempo médio</th></tr></thead>
+        <tbody>${byType.map((b) => `<tr><td>${typeChip(b.t)}</td><td class="r">${b.n}</td><td class="r"><b>${n2(b.stars)}</b></td><td class="r">${pct(b.destr, 1)}</td><td class="r">${dur(b.time)}</td></tr>`).join("")}</tbody>
       </table></div>
-      <div class="muted" style="font-size:12px;margin-top:10px">"Últimas 10" considera as 10 guerras mais recentes daquele tipo. A seta compara com a média geral do jogador.</div>`
-      : empty("Ainda sem guerras registradas", "Os números aparecem conforme o coletor guarda as guerras.")}
-    </div>
-    <div class="grid g2" style="align-items:start">
-      <div class="card">
-        <div class="card-h"><h3>Vila</h3><div class="seg" id="vseg"><button data-v="home" class="on">Principal</button><button data-v="builder">Construtor</button></div></div>
-        <div id="village">${villageHtml()}</div>
-      </div>
-      <div class="stack">
-        <div class="card">
-          <div class="card-h"><h3>Evolução</h3><div class="seg" id="mseg">${Object.entries(metrics).map(([k, [l]]) => `<button data-m="${k}" class="${k === metric ? "on" : ""}">${l}</button>`).join("")}</div></div>
-          <div id="evo"></div>
-          <div class="muted" style="font-size:12px;margin-top:8px">Uma foto por dia, a partir do primeiro dia de coleta.</div>
-        </div>
-        <div class="card">
-          <div class="card-h"><h3>Últimas guerras</h3><span class="hint">${parts.length} no total</span></div>
-          ${parts.length ? `<div class="list">${parts.slice(0, 12).map((x) => {
-            const as = (atkByWar.get(x.war_id) || []).sort((a, b) => a.attack_order - b.attack_order);
-            const missedN = x.wars.state === "warEnded" ? Math.max((x.wars.attacks_per_member || 0) - x.attacks_used, 0) : 0;
-            return `<a class="row" href="#/guerra/${encodeURIComponent(x.war_id)}">
-              <div class="grow"><div class="title">vs ${esc(x.wars.opponent_name)}</div>
-                <div class="sub">${typeChip(x.wars.war_type)} · ${date(x.wars.start_time)} · <span class="clan-pill">${esc(x.wars.clan_name)}</span></div></div>
-              <div style="text-align:right;display:grid;gap:2px">${as.map((a) => `<div>${starsHtml(a.stars)} <span class="num muted" style="font-size:12px">${pct(a.destruction)}</span></div>`).join("")}
-                ${missedN ? `<div class="bad-txt" style="font-size:12px">${missedN} não usado(s)</div>` : ""}${!as.length && !missedN ? `<div class="muted" style="font-size:12px">aguardando</div>` : ""}</div>
-            </a>`;
-          }).join("")}</div>` : empty("Sem guerras ainda")}
-        </div>
-      </div>
+      <div class="card-h" style="margin:18px 0 6px"><h3>Ataques recentes</h3></div>
+      ${atk.length ? `<div class="table-wrap"><table>
+        <thead><tr><th>Data</th><th>Guerra</th><th>Alvo</th><th>Resultado</th><th class="r">Tempo</th></tr></thead>
+        <tbody>${atk.slice(0, 20).map((a) => `<tr class="click" data-href="#/guerra/${encodeURIComponent(a.war_id)}"><td>${date(a.wars.start_time)}</td>
+          <td>${typeChip(a.wars.war_type)} <span class="muted">vs ${esc(a.wars.opponent_name)}</span></td>
+          <td>#${a.defender_pos} ${th(a.defender_th)}</td><td>${starsHtml(a.stars)} <span class="num">${pct(a.destruction)}</span></td><td class="r">${dur(a.duration)}</td></tr>`).join("")}</tbody>
+      </table></div>` : empty("Sem ataques nos últimos 90 dias")}
     </div>
   </div>`;
 
@@ -526,24 +450,21 @@ export async function playerDetail(view, { params: [tag] }) {
     view.querySelectorAll("#mseg button").forEach((x) => x.classList.toggle("on", x === b));
     drawEvo();
   }));
-  view.querySelectorAll("#vseg button").forEach((b) => b.addEventListener("click", () => {
-    village = b.dataset.v;
-    view.querySelectorAll("#vseg button").forEach((x) => x.classList.toggle("on", x === b));
-    view.querySelector("#village").innerHTML = villageHtml();
-  }));
+  view.querySelectorAll("tr[data-href]").forEach((el) => el.addEventListener("click", () => { location.hash = el.dataset.href; }));
   drawEvo();
 }
+
 // =====================================================================
 // Relatórios
 // =====================================================================
 const reportLink = (slug) => `${location.origin}${location.pathname}${location.search}#/r/${slug}`;
 const slugify = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => "abcdefghijkmnpqrstuvwxyz23456789"[b % 32]).join("");
 
-export async function reports(view, { clan, clans, clanTag }) {
+export async function reports(view, { clan }) {
   const draw = async () => {
     const list = await api.reports();
     view.innerHTML = `
-    <div class="topbar"><div><h1>Relatórios</h1><div class="sub">Gere uma página pública com os números de um período e mande o link no grupo. Clã: <b class="ink2">${esc(clan ? clan.name : clans.length > 1 ? "ambos" : clans[0]?.name || "—")}</b> (troque no seletor acima).</div></div></div>
+    <div class="topbar"><div><h1>Relatórios</h1><div class="sub">Gere uma página pública com os números de um período e mande o link no grupo.</div></div></div>
     <div class="grid g2" style="align-items:start">
       <form class="card stack" id="rf">
         <h3>Novo relatório</h3>
@@ -592,11 +513,10 @@ export async function reports(view, { clan, clans, clanTag }) {
           showTime: view.querySelector("#rtime").checked, onlyCurrent: view.querySelector("#rcur").checked,
           composition: view.querySelector("#rcomp").checked,
         };
-        opts.clanTag = clanTag;
-        const data = await buildReportData(clan || (clans.length < 2 ? clans[0] : null), opts, clans);
+        const data = await buildReportData(clan, opts);
         const rep = await api.createReport({
           slug: slugify(), title: view.querySelector("#rt").value.trim(),
-          subtitle: `${clan ? clan.name : clans.length > 1 ? "Todos os clãs" : clans[0]?.name || ""} · ${PERIOD_LABEL[opts.period]} · ${types.map((t) => TYPE_LABEL[t]).join(", ")}`, params: opts, data,
+          subtitle: `${PERIOD_LABEL[opts.period]} · ${types.map((t) => TYPE_LABEL[t]).join(", ")}`, params: opts, data,
         });
         await copy(reportLink(rep.slug), "Relatório criado — link copiado!");
         draw();
@@ -615,13 +535,11 @@ async function copy(text, msg = "Link copiado!") {
   catch { prompt("Copie o link:", text); }
 }
 
-async function buildReportData(clan, opts, clans = []) {
+async function buildReportData(clan, opts) {
   const { from, to } = periodRange(opts.period);
   const [ws, stats, pls] = await Promise.all([
-    api.wars({ from, to, types: opts.types, clan: opts.clanTag }), api.warStats({ from, to, types: opts.types, clan: opts.clanTag }),
-    opts.composition ? api.players({ clan: opts.clanTag }) : [],
+    api.wars({ from, to, types: opts.types }), api.warStats({ from, to, types: opts.types }), opts.composition ? api.players() : [],
   ]);
-  if (!clan && clans.length > 1) clan = { name: clans.map((c) => c.name).join(" + "), tag: clans.map((c) => c.tag).join(" · ") };
   const rows = stats.filter((s) => !opts.onlyCurrent || s.in_clan).map((s) => {
     const o = { ...s };
     if (!opts.showTime) delete o.avg_duration;

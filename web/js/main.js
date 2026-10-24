@@ -15,11 +15,8 @@ const NAV = [
 ];
 
 let me = null;
-let clans = [];
+let clan = null;
 let lastRun = null;
-const CKEY = "qg.clan";
-let clanSel = (() => { try { return localStorage.getItem(CKEY) || ""; } catch { return ""; } })();
-const selectedClan = () => clans.find((c) => c.tag === clanSel) || null;
 
 const ROUTES = [
   [/^#\/?$/, V.overview],
@@ -47,13 +44,9 @@ function shell() {
       </div>
     </aside>
     <main class="main">
-      <div class="mobile-brand"><div class="brand-mark" style="width:28px;height:28px;font-size:15px">QG</div><b style="font:700 18px var(--font-display)">${esc(APP)}</b>
+      <div class="mobile-brand"><div class="brand-mark" style="width:28px;height:28px;font-size:15px">QG</div><b style="font:700 18px var(--font-display)">${esc(clan?.name || APP)}</b>
         <span class="muted" style="margin-left:auto;font-size:12px">Atualizado ${esc(ago(lastRun?.finished_at))}</span></div>
       ${api.isDemo ? `<div class="demo-banner">Modo demonstração — dados fictícios. Ligue o Supabase em <b>config.js</b> para ver o seu clã.</div>` : ""}
-      ${clans.length > 1 ? `<div class="clan-switch seg" role="tablist" aria-label="Clã">
-        ${clans.map((c, i) => `<button data-clan="${esc(c.tag)}" class="${clanSel === c.tag ? "on" : ""}"><span class="muted">${i === 0 ? "Principal" : "Secundário"}</span> ${esc(c.name)}</button>`).join("")}
-        <button data-clan="all" class="${clanSel === "all" ? "on" : ""}">Ambos</button>
-      </div>` : ""}
       <div id="view">${spinner()}</div>
     </main>
     <nav class="bottom-nav">${links()}</nav>
@@ -75,10 +68,7 @@ async function route() {
   if (!me) {
     root.innerHTML = spinner();
     try {
-      [me, clans, lastRun] = await Promise.all([api.me(), api.clans().catch(() => []), api.lastRun().catch(() => null)]);
-      clans = clans || [];
-      if (clans.length < 2) clanSel = clans[0]?.tag || "all";
-      else if (clanSel !== "all" && !clans.some((c) => c.tag === clanSel)) clanSel = clans[0].tag; // padrão: principal
+      [me, clan, lastRun] = await Promise.all([api.me(), api.clan().catch(() => null), api.lastRun().catch(() => null)]);
     } catch (e) {
       await api.logout();
       return V.login(root, APP, "Sua sessão expirou. Entre de novo.");
@@ -92,8 +82,7 @@ async function route() {
     const m = hash.match(re);
     if (m) {
       try {
-        const clan = selectedClan();
-        await fn(view, { params: m.slice(1).map(decodeURIComponent), me, clans, clan, clanTag: clan?.tag || null, lastRun });
+        await fn(view, { params: m.slice(1).map(decodeURIComponent), me, clan, lastRun });
       } catch (e) {
         console.error(e);
         view.innerHTML = `<div class="card"><b>Não consegui carregar.</b><div class="muted" style="margin-top:6px">${esc(e.message)}</div></div>`;
@@ -107,13 +96,6 @@ async function route() {
 
 document.addEventListener("click", async (e) => {
   const act = e.target.closest("[data-act]")?.dataset.act;
-  const ct = e.target.closest("[data-clan]")?.dataset.clan;
-  if (ct) {
-    clanSel = ct;
-    try { localStorage.setItem(CKEY, ct); } catch { /* */ }
-    route();
-    return;
-  }
   if (act === "logout") { await api.logout(); me = null; location.hash = "#/"; route(); }
 });
 

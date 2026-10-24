@@ -1,6 +1,6 @@
 # QG do Clã
 
-App para acompanhar o clã principal e o secundário no Clash of Clans: guerras normais, amistosas e CWL, ranking por jogador
+App para acompanhar o clã no Clash of Clans: guerras normais, amistosas e CWL, ranking por jogador
 (estrelas, destruição, tempo de ataque, ataques perdidos), composição por CV e evolução das vilas,
 com relatórios públicos para mandar no grupo.
 
@@ -44,14 +44,14 @@ Custo: zero, nos planos gratuitos do GitHub, do Supabase e do Vercel.
 
    | Nome | Valor |
    |---|---|
-   | `CLAN_TAGS` | tags dos clãs separadas por vírgula, **principal primeiro**: `#2PP0JCQ8L,#9QLYV2R0` |
+   | `CLAN_TAG` | tag do clã, ex.: `#2PP0JCQ8L` |
    | `DATABASE_URL` | string do Session pooler do passo 2.4 |
    | `COC_EMAIL` | e-mail da conta de desenvolvedor |
    | `COC_PASSWORD` | senha da conta de desenvolvedor |
 
 3. Aba **Actions** → *Coletor do clã* → **Run workflow** → marque *Forçar coleta completa* → Run.
    Em ~1 minuto deve ficar verde. Depois ele roda sozinho de hora em hora.
-4. No jogo, o **registro de guerras dos dois clãs precisa estar público** (configurações do clã).
+4. No jogo, o **registro de guerras do clã precisa estar público** (configurações do clã).
 
 ### 4. Ligar o app ao banco
 Edite `web/config.js` no GitHub e preencha:
@@ -75,11 +75,6 @@ próprio e-mail; quem não estiver na lista vê "Acesso pendente".
 ---
 
 ## Como funciona
-
-**Dois clãs**
-- O seletor no topo do app alterna entre Principal, Secundário e Ambos.
-- Estatísticas ficam presas à tag do jogador: quem troca entre os clãs leva o histórico junto.
-- Já rodou o `schema.sql` antes? Rode a versão nova por cima — ela só acrescenta o que falta.
 
 **Coleta (`collector/coletor.py`)**
 - De hora em hora: guerra atual (normal ou amistosa), rodadas da CWL e registro de guerras.

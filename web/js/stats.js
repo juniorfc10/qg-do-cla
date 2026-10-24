@@ -37,7 +37,6 @@ export function playerStats(wars, members, attacks, players) {
       name: p?.name ?? s.name,
       th_level: p?.th_level ?? s.th_level,
       in_clan: p?.in_clan ?? false,
-      clan_name: p?.clan_name ?? null,
       wars: s.wars,
       attacks_available: s.attacks_available,
       attacks_used: used,
