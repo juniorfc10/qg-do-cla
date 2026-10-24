@@ -10,6 +10,7 @@ const NAV = [
   ["#/", "Visão geral", ICONS.home, /^#\/?$/],
   ["#/guerras", "Guerras", ICONS.war, /^#\/guerra/],
   ["#/jogadores", "Jogadores", ICONS.users, /^#\/jogador/],
+  ["#/vila", "Minha vila", ICONS.castle, /^#\/vila/],
   ["#/bonus", "Bônus", ICONS.trophy, /^#\/bonus/],
   ["#/relatorios", "Relatórios", ICONS.doc, /^#\/relatorios/],
   ["#/acesso", "Gestão", ICONS.key, /^#\/acesso/],
@@ -35,6 +36,8 @@ const ROUTES = [
   [/^#\/relatorios$/, V.reports],
   [/^#\/acesso$/, V.access],
   [/^#\/conta$/, V.account],
+  [/^#\/vila$/, V.myVillage],
+  [/^#\/vila\/(.+)$/, V.villageOf],
 ];
 
 const TKEY = "qg.tema";
@@ -83,7 +86,7 @@ function shell() {
       ${api.isDemo ? `<div class="demo-banner">Modo demonstração — dados fictícios. Ligue o Supabase em <b>config.js</b> para ver o seu clã.</div>` : ""}
       <div id="view">${spinner()}</div>
     </main>
-    <nav class="bottom-nav">${links()}</nav>
+    <nav class="bottom-nav ${NAV.filter(([h]) => me?.admin || !ADMIN_ONLY.test(h)).length > 5 ? "dense" : ""}">${links()}</nav>
   </div>`;
 }
 

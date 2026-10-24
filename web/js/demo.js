@@ -201,6 +201,7 @@ function build() {
 
 export function demoBackend() {
   const D = build();
+  let villageCache = null;
   const delay = (v) => new Promise((res) => setTimeout(() => res(structuredClone(v)), 120));
   const RKEY = "qg.demo.reports";
   let reports = [];
@@ -279,7 +280,19 @@ export function demoBackend() {
     adminDeleteUser: async (email) => { const i = access.findIndex((a) => a.email === email); if (i >= 0) access.splice(i, 1); return delay(null); },
     verifyCode: async () => {},
     logout: async () => {},
-    me: () => delay({ email: "voce@exemplo.com", member: true, admin: !new URLSearchParams(location.search).has("membro") }),
+    me: () => delay({ email: "voce@exemplo.com", member: true, admin: !new URLSearchParams(location.search).has("membro"), tag: D.players[0].tag, username: "voce" }),
+    signup: async () => delay({ ok: true }),
+    linkTag: async ({ tag }) => delay({ ok: true, tag }),
+    village: async (tag) => {
+      if (tag !== D.players[0].tag) return delay(null);
+      if (!villageCache) {
+        const d = await (await fetch("data/exemplo-vila.json")).json();
+        d.timestamp = Math.floor(Date.now() / 1000) - 5400; // copiado há 1h30
+        villageCache = { player_tag: tag, data: d, exported_at: new Date(d.timestamp * 1000).toISOString() };
+      }
+      return delay(villageCache);
+    },
+    saveVillage: async (tag, data) => { villageCache = { player_tag: tag, data, exported_at: new Date((data.timestamp || Date.now() / 1000) * 1000).toISOString() }; return delay(null); },
 
     clans: () => delay(D.clans),
     lastRun: () => delay({ finished_at: D.clans[0].updated_at, ok: true }),

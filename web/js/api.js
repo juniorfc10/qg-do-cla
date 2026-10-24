@@ -114,8 +114,31 @@ const supabaseBackend = {
     mem = null; store.set(null);
   },
   async me() {
-    const [member, admin] = await Promise.all([rest("rpc/is_member", { method: "POST", body: {} }), rest("rpc/is_admin", { method: "POST", body: {} })]);
-    return { email: mem?.email, member: !!member, admin: !!admin };
+    const [member, admin, rows] = await Promise.all([
+      rest("rpc/is_member", { method: "POST", body: {} }), rest("rpc/is_admin", { method: "POST", body: {} }),
+      rest(`members_access?select=player_tag,username,nome&email=eq.${q(mem?.email || "")}`).catch(() => []),
+    ]);
+    const r = rows?.[0] || {};
+    return { email: mem?.email, member: !!member, admin: !!admin, tag: r.player_tag || null, username: r.username || null, nome: r.nome || null };
+  },
+  async signup({ usuario, senha, tag, token }) {
+    const r = await fetch(`${BASE}/functions/v1/cadastro`, {
+      method: "POST", headers: { apikey: ANON, Authorization: `Bearer ${ANON}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ acao: "cadastrar", usuario, senha, tag, token }),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.ok) throw new Error(j.erro || (r.status === 404 ? "O cadastro ainda não foi ativado pelo admin" : `Erro ${r.status}`));
+    return j;
+  },
+  async linkTag({ tag, token: tk }) {
+    const t = await token();
+    const r = await fetch(`${BASE}/functions/v1/cadastro`, {
+      method: "POST", headers: { apikey: ANON, Authorization: `Bearer ${t}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ acao: "vincular", tag, token: tk }),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.ok) throw new Error(j.erro || `Erro ${r.status}`);
+    return j;
   },
 
   // ---------- dados ----------
@@ -157,6 +180,13 @@ const supabaseBackend = {
 
   playerUpgrades(tag) { return rest(`player_upgrades?select=*&player_tag=eq.${q(tag)}&order=detected_at.desc&limit=2000`); },
   playerClanLog(tag) { return rest(`player_clan_log?select=*&player_tag=eq.${q(tag)}&order=first_seen.desc`); },
+
+  async village(tag) { return (await rest(`village_exports?select=*&player_tag=eq.${q(tag)}`))?.[0] || null; },
+  saveVillage(tag, data) {
+    const exported_at = new Date((data.timestamp ? data.timestamp * 1000 : Date.now())).toISOString();
+    return rest("village_exports?on_conflict=player_tag", { method: "POST", prefer: "resolution=merge-duplicates",
+      body: { player_tag: tag, data, exported_at, saved_at: new Date().toISOString(), saved_by: mem?.email } });
+  },
 
   // ---------- relatórios ----------
   reports() { return rest("reports?select=id,slug,title,subtitle,params,created_at,created_by_email,revoked&order=created_at.desc"); },

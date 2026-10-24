@@ -5,6 +5,7 @@ import {
 } from "./ui.js";
 import { barChart, lineChart, stackBar } from "./charts.js";
 import { warSummary, thDistribution, heroPct, troopPct, periodRange, PERIOD_LABEL } from "./stats.js";
+import { renderVillage, parseExport } from "./village.js";
 
 const ALL_TYPES = ["normal", "friendly", "cwl"];
 const STAR_COLORS = ["var(--ruim)", "var(--sol-t)", "var(--sol-f)"];
@@ -27,7 +28,22 @@ export function login(root, app, msg = "") {
             <div class="field"><label for="pw">Senha</label><input id="pw" class="input" type="password" required autocomplete="current-password" placeholder="••••••"></div>
             <button class="btn primary" type="submit">Entrar</button>
           </form>
-          <button class="btn ghost sm" type="button" id="toEmail" style="justify-self:center">Entrar com código por e-mail</button>` : step === "email" ? `
+          <div style="display:grid;gap:4px;justify-items:center">
+            <button class="btn sm" type="button" id="toCad">Criar minha conta</button>
+            <button class="btn ghost sm" type="button" id="toEmail">Entrar com código por e-mail</button>
+          </div>` : step === "cadastro" ? `
+          <div><h2>Criar conta</h2><div class="muted" style="font-size:13.5px;margin-top:4px">Para jogadores dos clãs do QG. O token prova que a vila é sua.</div></div>
+          <form id="f" class="stack">
+            <div class="field"><label for="ct">Tag da sua vila</label><input id="ct" class="input" required autocapitalize="characters" spellcheck="false" placeholder="#9QLYV2R0"></div>
+            <div class="field"><label for="ck">Token de API do jogo</label><input id="ck" class="input" required autocapitalize="none" spellcheck="false" placeholder="ex.: abc12def">
+              <small class="muted">No jogo: Configurações → Mais configurações → Token de API → Mostrar. O token muda de tempos em tempos; use o que aparece agora.</small></div>
+            <div class="grid g2" style="gap:12px">
+              <div class="field"><label for="cu">Usuário</label><input id="cu" class="input" required autocapitalize="none" spellcheck="false" placeholder="seu.usuario" autocomplete="username"></div>
+              <div class="field"><label for="cp">Senha</label><input id="cp" class="input" type="password" required minlength="6" autocomplete="new-password" placeholder="mín. 6"></div>
+            </div>
+            <button class="btn primary" type="submit">Criar conta</button>
+          </form>
+          <button class="btn ghost sm" type="button" id="toSenha" style="justify-self:center">Já tenho conta</button>` : step === "email" ? `
           <div><h2>Código por e-mail</h2><div class="muted" style="font-size:13.5px;margin-top:4px">Para quem entra com e-mail (admins). Você recebe um código no e-mail.</div></div>
           <form id="f" class="stack">
             <div class="field"><label for="em">E-mail</label><input id="em" class="input" type="email" required autocomplete="email" placeholder="seu@email.com" value="${esc(email)}"></div>
@@ -40,11 +56,12 @@ export function login(root, app, msg = "") {
             <button class="btn primary" type="submit">Entrar</button>
           </form>
           <button class="btn ghost sm" type="button" id="toSenha" style="justify-self:center">Voltar para usuário e senha</button>`}
-        ${info ? `<div class="${/incorret|inválid|erro/i.test(info) ? "bad-txt" : "muted"}" style="font-size:13px">${esc(info)}</div>` : ""}
+        ${info ? `<div class="${/incorret|inválid|erro|não|já|falt|inform/i.test(info) ? "bad-txt" : "muted"}" style="font-size:13px">${esc(info)}</div>` : ""}
       </div>
       ${inApp ? "" : `<a class="btn ghost" href="app/qg-do-cla.apk" style="justify-self:center">Baixar o app para Android</a>`}
     </div></div>`;
     root.querySelector("#toEmail")?.addEventListener("click", () => render("email", ""));
+    root.querySelector("#toCad")?.addEventListener("click", () => render("cadastro", ""));
     root.querySelector("#toSenha")?.addEventListener("click", () => render("senha", ""));
     const f = root.querySelector("#f");
     f.addEventListener("submit", async (e) => {
@@ -52,7 +69,12 @@ export function login(root, app, msg = "") {
       const btn = f.querySelector("button[type=submit]");
       btn.disabled = true;
       try {
-        if (step === "senha") {
+        if (step === "cadastro") {
+          const usuario = f.querySelector("#cu").value.trim().toLowerCase(), senha = f.querySelector("#cp").value;
+          await api.signup({ usuario, senha, tag: f.querySelector("#ct").value, token: f.querySelector("#ck").value });
+          await api.loginPassword(usuario, senha);
+          location.hash = "#/vila"; location.reload();
+        } else if (step === "senha") {
           await api.loginPassword(f.querySelector("#us").value, f.querySelector("#pw").value);
           location.hash = "#/"; location.reload();
         } else if (step === "email") {
@@ -465,9 +487,9 @@ function fmtSpan(ms) {
 const clashOfStatsUrl = (p) => `https://www.clashofstats.com/players/${encodeURIComponent(String(p.name || "").toLowerCase().replace(/\s+/g, "-").replace(/[^\p{L}\p{N}.\-_]/gu, "") || "jogador")}-${p.tag.replace("#", "")}/history/`;
 
 export async function playerDetail(view, { params: [tag], me }) {
-  const [p, snaps, hist, bon, ups, stays] = await Promise.all([
+  const [p, snaps, hist, bon, ups, stays, vex] = await Promise.all([
     api.player(tag), api.snapshots(tag), api.playerWarHistory(tag), api.bonuses({ player: tag }).catch(() => []),
-    api.playerUpgrades(tag).catch(() => []), api.playerClanLog(tag).catch(() => []),
+    api.playerUpgrades(tag).catch(() => []), api.playerClanLog(tag).catch(() => []), api.village(tag).catch(() => null),
   ]);
   if (!p) { view.innerHTML = empty("Jogador não encontrado"); return; }
   const bonSent = bon.filter((b) => b.status === "enviado");
@@ -585,6 +607,7 @@ export async function playerDetail(view, { params: [tag], me }) {
       ${kpi("★ guerra · últimas 10", n2(rowsByType[3].last.stars), `${rowsByType[3].last.attacks} ataques · ${pct(rowsByType[3].last.triples)} triplas`)}
       ${kpi("No clã há", firstSeen ? fmtSpan(now - new Date(firstSeen)) : "—", firstSeen ? `desde ${date(firstSeen, { day: "2-digit", month: "short", year: "numeric" })}` : "")}
     </div>
+    ${vex ? `<a class="card vlink" href="#/vila/${encodeURIComponent(tag)}"><div><b>Vila detalhada</b><div class="muted" style="font-size:13px">Construções, muros e o que está evoluindo · dados de ${date(vex.exported_at, { day: "2-digit", month: "short" })}</div></div><span>→</span></a>` : ""}
     <div class="card">
       <div class="card-h"><h3>Vila</h3><div class="seg" id="vseg"><button data-v="resumo" class="on">Resumo</button><button data-v="niveis">Todos os níveis</button></div></div>
       <div id="village">${villageHtml()}</div>
@@ -840,6 +863,7 @@ export async function access(view, { me }) {
   const draw = async () => {
     const [list, players] = await Promise.all([api.access(), api.players({ all: false })]);
     const pName = new Map(players.map((p) => [p.tag, p.name]));
+    const pRole = new Map(players.map((p) => [p.tag, p.role]));
     const admins = list.filter((a) => a.is_admin).length;
     view.innerHTML = `
     <div class="topbar"><div><h1>Gestão</h1><div class="sub">Quem entra no app e o que cada um pode fazer</div></div></div>
@@ -886,7 +910,8 @@ export async function access(view, { me }) {
             <div class="avatar" style="flex:none">${esc(((a.nome || a.username || a.email)[0] || "?").toUpperCase())}</div>
             <div class="grow"><div class="title">${esc(a.username || a.email)}${a.nome ? ` <span class="muted" style="font-weight:400">· ${esc(a.nome)}</span>` : ""}</div>
               <div class="sub"><span class="type ${a.is_admin ? "cwl" : "normal"}">${a.is_admin ? "Admin" : "Membro"}</span>
-                ${a.player_tag ? `<span>vila: ${esc(pName.get(a.player_tag) || a.player_tag)}</span>` : ""}
+                ${a.player_tag ? `<span>${esc(pName.get(a.player_tag) || a.player_tag)} · ${esc(a.player_tag)}</span>${pRole.get(a.player_tag) ? `<span class="type ${pRole.get(a.player_tag) === "leader" || pRole.get(a.player_tag) === "coLeader" ? "cwl" : "normal"}">${esc(ROLE_LABEL[pRole.get(a.player_tag)] || pRole.get(a.player_tag))}</span>` : ""}`
+                  : `<span class="${a.is_admin ? "bad-txt" : "muted"}">sem vila ligada</span>`}
                 <span>${a.username ? "usuário e senha" : "entra por e-mail"}</span></div></div>
             ${isMe ? `<span class="muted" style="font-size:12px">você</span>` : `
               <button class="btn sm ghost" data-admin="${esc(a.email)}" data-v="${a.is_admin ? 0 : 1}">${a.is_admin ? "Tornar membro" : "Tornar admin"}</button>
@@ -907,6 +932,7 @@ export async function access(view, { me }) {
       e.preventDefault();
       const btn = e.target.querySelector("button[type=submit]");
       const username = view.querySelector("#nu").value.trim().toLowerCase();
+      if (role === "admin" && !view.querySelector("#nj").value) { toast("Admin precisa ter o jogador vinculado (patente e tag)"); return; }
       const password = view.querySelector("#np").value;
       btn.disabled = true;
       try {
@@ -952,6 +978,15 @@ export async function account(view, { me }) {
       <button class="btn primary" type="submit">Salvar senha</button>
       ${me.email && !me.email.endsWith("@qg-do-cla.app") ? `<div class="muted" style="font-size:12.5px">Depois de definir a senha, você pode entrar com o seu e-mail e essa senha, sem esperar código.</div>` : ""}
     </form>
+    <form class="card stack" id="lf">
+      <h3>Minha vila</h3>
+      ${me.tag ? `<div>Ligada à vila <b class="num">${esc(me.tag)}</b>. <a class="hint" href="#/vila">Abrir Minha vila →</a></div>
+        <div class="muted" style="font-size:12.5px">Para trocar de vila, informe a nova tag e o token dela.</div>` :
+        `<div class="muted" style="font-size:13px">Ligue sua conta à sua vila para ver construções, muros e o que está evoluindo.${me.admin ? " Admins precisam ter a vila ligada para aparecerem com a patente do jogo." : ""}</div>`}
+      <div class="field"><label for="lt">Tag da vila</label><input class="input" id="lt" required autocapitalize="characters" placeholder="#9QLYV2R0"></div>
+      <div class="field"><label for="lk">Token de API do jogo</label><input class="input" id="lk" required autocapitalize="none" placeholder="Configurações → Mais configurações → Token de API"></div>
+      <button class="btn" type="submit">${me.tag ? "Trocar vila" : "Ligar minha vila"}</button>
+    </form>
     <div class="card stack">
       <h3>Sair</h3>
       <div class="muted" style="font-size:13px">Encerra a sessão neste aparelho.</div>
@@ -964,6 +999,12 @@ export async function account(view, { me }) {
     if (a !== b) { toast("As senhas não são iguais"); return; }
     try { await api.changeMyPassword(a); toast("Senha salva"); e.target.reset(); }
     catch (err) { toast("Erro: " + err.message); }
+  });
+  view.querySelector("#lf").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const btn = e.target.querySelector("button[type=submit]"); btn.disabled = true;
+    try { const r = await api.linkTag({ tag: view.querySelector("#lt").value, token: view.querySelector("#lk").value }); toast(`Vila ${r.tag} ligada`); location.hash = "#/vila"; location.reload(); }
+    catch (err) { btn.disabled = false; toast(err.message); }
   });
 }
 
@@ -1138,4 +1179,39 @@ export async function bonus(view, { clanTag, clans }) {
   };
   view.innerHTML = spinner();
   await draw();
+}
+
+
+// =====================================================================
+// Minha vila / vila de um jogador
+// =====================================================================
+export async function myVillage(view, { me }) {
+  if (!me.tag) {
+    view.innerHTML = `<div class="topbar"><div><h1>Minha vila</h1><div class="sub">Construções, muros e o que está evoluindo</div></div></div>
+      <div class="card stack" style="max-width:560px">
+        <h3>Ligue sua conta à sua vila</h3>
+        <div class="muted" style="font-size:13.5px">Vá em <b>Minha conta</b>, informe a tag e o token de API do jogo. Leva um minuto.</div>
+        <a class="btn primary" href="#/conta" style="justify-self:start">Ir para Minha conta</a>
+      </div>`;
+    return;
+  }
+  return villagePage(view, me.tag, true);
+}
+
+export async function villageOf(view, { params: [tag], me }) {
+  return villagePage(view, tag, me.tag === tag);
+}
+
+async function villagePage(view, tag, editable) {
+  const [exp, p] = await Promise.all([api.village(tag).catch(() => null), api.player(tag).catch(() => null)]);
+  const draw = (row) => renderVillage(view, row, {
+    editable, tag, player: p ? { name: p.name, tag: p.tag } : { tag },
+    onSave: async (data) => { await api.saveVillage(tag, data); draw(await api.village(tag)); },
+  });
+  if (!exp && !editable) {
+    view.innerHTML = `<div class="topbar"><div><h1>${esc(p?.name || tag)}</h1><div class="sub">Vila detalhada</div></div></div>` +
+      `<div class="card">${empty("Sem dados da vila", " Só o próprio jogador pode enviar, em Minha vila.")}</div>`;
+    return;
+  }
+  await draw(exp);
 }

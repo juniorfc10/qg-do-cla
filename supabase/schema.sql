@@ -228,6 +228,18 @@ create table if not exists player_clan_log (
 create index if not exists player_clan_log_player_idx on player_clan_log (player_tag, last_seen desc);
 
 -- ---------------------------------------------------------------------
+-- Minha vila: exportação de dados colada pelo próprio jogador
+-- (construções, muros, melhorias em andamento com o tempo restante)
+-- ---------------------------------------------------------------------
+create table if not exists village_exports (
+  player_tag   text primary key,
+  data         jsonb not null,
+  exported_at  timestamptz not null,          -- quando o jogador copiou no jogo
+  saved_at     timestamptz not null default now(),
+  saved_by     text
+);
+
+-- ---------------------------------------------------------------------
 -- Bônus da liga (CWL): quem recebeu, quanto, e quem está na fila
 -- ---------------------------------------------------------------------
 create table if not exists cwl_bonus (
@@ -261,6 +273,7 @@ alter table collector_runs   enable row level security;
 alter table cwl_bonus        enable row level security;
 alter table player_upgrades  enable row level security;
 alter table player_clan_log  enable row level security;
+alter table village_exports  enable row level security;
 
 do $$
 declare t text;
@@ -297,6 +310,33 @@ drop policy if exists "core cria relatorios" on reports;
 create policy "core cria relatorios" on reports for insert to authenticated with check (is_admin());
 drop policy if exists "core revoga relatorios" on reports;
 create policy "core revoga relatorios" on reports for update to authenticated using (is_admin());
+
+-- Uma vila só pode estar ligada a uma conta
+create unique index if not exists members_access_player_idx on members_access (player_tag) where player_tag is not null;
+
+-- Quem pode ver a "Minha vila" de uma tag: o dono, quem é Líder/Colíder no jogo e os admins do app
+create or replace function can_view_village(p_tag text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (
+    select 1 from members_access ma
+    left join players pl on pl.tag = ma.player_tag
+    where lower(ma.email) = lower(coalesce(auth.jwt() ->> 'email', ''))
+      and (ma.player_tag = p_tag or ma.is_admin or pl.role in ('leader', 'coLeader'))
+  );
+$$;
+create or replace function my_player_tag() returns text
+language sql stable security definer set search_path = public as $$
+  select player_tag from members_access where lower(email) = lower(coalesce(auth.jwt() ->> 'email', ''));
+$$;
+grant execute on function can_view_village(text) to authenticated;
+grant execute on function my_player_tag() to authenticated;
+
+drop policy if exists "ve vila" on village_exports;
+create policy "ve vila" on village_exports for select to authenticated using (can_view_village(player_tag));
+drop policy if exists "dono grava vila" on village_exports;
+create policy "dono grava vila" on village_exports for insert to authenticated with check (player_tag = my_player_tag());
+drop policy if exists "dono atualiza vila" on village_exports;
+create policy "dono atualiza vila" on village_exports for update to authenticated using (player_tag = my_player_tag()) with check (player_tag = my_player_tag());
 
 -- Leitura pública de UM relatório pelo link (sem listar os outros)
 create or replace function get_public_report(p_slug text)

@@ -153,6 +153,34 @@ export const NOMES = {
   "Power P.E.K.K.A": "Super P.E.K.K.A",
   "Hog Glider": "Planador Porco",
   "Electrofire Wizard": "Mago Eletrofogo",
+
+  // Construções — vila principal
+  "Town Hall": "Centro de Vila", "Clan Castle": "Castelo do Clã", "Builder's Hut": "Cabana do Construtor",
+  "Army Camp": "Acampamento", "Barracks": "Quartel", "Dark Barracks": "Quartel Sombrio", "Laboratory": "Laboratório",
+  "Spell Factory": "Fábrica de Feitiços", "Dark Spell Factory": "Fábrica de Feitiços Sombrios", "Workshop": "Oficina",
+  "Pet House": "Casa dos Pets", "Blacksmith": "Ferreiro", "Hero Hall": "Salão dos Heróis",
+  "Cannon": "Canhão", "Archer Tower": "Torre de Arqueiras", "Mortar": "Morteiro", "Air Defense": "Defesa Aérea",
+  "Wizard Tower": "Torre de Magos", "Air Sweeper": "Varredor Aéreo", "Hidden Tesla": "Tesla Oculta", "Bomb Tower": "Torre de Bombas",
+  "X-Bow": "Besta", "Inferno Tower": "Torre Infernal", "Eagle Artillery": "Artilharia Águia", "Scattershot": "Dispersora",
+  "Spell Tower": "Torre de Feitiços", "Monolith": "Monólito", "Multi-Archer Tower": "Torre Multiarqueira",
+  "Ricochet Cannon": "Canhão Ricochete", "Multi-Gear Tower": "Torre Multiengrenagem", "Firespitter": "Cospe-Fogo",
+  "Revenge Tower": "Torre da Vingança", "Super Wizard Tower": "Torre de Supermagos", "Crafting Station": "Estação de Criação",
+  "Gold Mine": "Mina de Ouro", "Elixir Collector": "Coletor de Elixir", "Dark Elixir Drill": "Extrator de Elixir Sombrio",
+  "Gold Storage": "Depósito de Ouro", "Elixir Storage": "Depósito de Elixir", "Dark Elixir Storage": "Depósito de Elixir Sombrio",
+  "Wall": "Muro", "Bomb": "Bomba", "Spring Trap": "Armadilha de Mola", "Giant Bomb": "Bomba Gigante", "Air Bomb": "Bomba Aérea",
+  "Seeking Air Mine": "Mina Aérea Teleguiada", "Skeleton Trap": "Armadilha de Esqueletos", "Tornado Trap": "Armadilha Tornado",
+  "Giga Bomb": "Gigabomba", "Helper Hut": "Cabana dos Ajudantes", "B.O.B's Hut": "Cabana do B.O.B",
+  "Builder's Apprentice": "Aprendiz de Construtor", "Lab Assistant": "Assistente de Laboratório", "Prospector": "Garimpeiro",
+  "Logger": "Lenhador", "Longshot": "Atirador", "Smasher": "Esmagador",
+
+  // Construções — vila do construtor
+  "Builder Hall": "Casa do Construtor", "Builder Barracks": "Quartel do Construtor", "Star Laboratory": "Laboratório Estelar",
+  "Battle Machine Altar": "Altar da Máquina de Batalha", "Battle Copter Altar": "Altar do Helicóptero", "Healing Hut": "Cabana de Cura",
+  "Reinforcement Camp": "Acampamento de Reforço", "Double Cannon": "Canhão Duplo", "Firecrackers": "Fogos de Artifício",
+  "Crusher": "Esmagadora", "Guard Post": "Posto de Guarda", "Air Bombs": "Bombas Aéreas", "Multi Mortar": "Multimorteiro",
+  "Mega Tesla": "Megatesla", "Giant Cannon": "Canhão Gigante", "Lava Launcher": "Lançador de Lava", "Roaster": "Assador",
+  "O.T.T.O's Outpost": "Posto do O.T.T.O", "Clock Tower": "Torre do Relógio", "B.O.B Control": "Controle do B.O.B",
+  "Gem Mine": "Mina de Gemas", "Mega Mine": "Megamina", "Mine": "Mina", "Push Trap": "Armadilha de Empurrão",
 };
 
 export const nome = (n) => NOMES[n] || n;
