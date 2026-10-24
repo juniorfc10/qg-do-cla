@@ -97,7 +97,7 @@ h3 { font-size: 15px; font-weight: 600; letter-spacing: -.005em; }
 /* ---------- layout: trilho de ícones ---------- */
 .app { display: grid; grid-template-columns: 76px 1fr; min-height: 100vh; }
 .side {
-  position: sticky; top: 0; height: 100vh;
+  position: sticky; top: 0; height: 100vh; z-index: 40;
   padding: 16px 0; display: flex; flex-direction: column; align-items: center; gap: 8px;
 }
 .brand { display: flex; align-items: center; justify-content: center; margin-bottom: 14px; }
@@ -283,7 +283,8 @@ a.row:hover { background: color-mix(in srgb, var(--card-2) 70%, transparent); bo
 .pcard .top { display: flex; align-items: center; gap: 10px; }
 .pcard .stats { display: flex; gap: 14px; font-size: 12.5px; color: var(--tinta-2); flex-wrap: wrap; }
 .heroes { display: flex; gap: 6px; flex-wrap: wrap; }
-.hero-pill { font-size: 11.5px; background: var(--card-2); border-radius: 999px; padding: 2px 8px; color: var(--tinta-2); font-variant-numeric: tabular-nums; }
+.hero-pill { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; background: var(--card-2); border-radius: 999px; padding: 2px 9px 2px 2px; color: var(--tinta-2); font-variant-numeric: tabular-nums; }
+.hero-pill .uico { border-radius: 50%; }
 .hero-pill b { color: var(--tinta); }
 
 .prog { display: grid; gap: 10px; }
@@ -376,8 +377,9 @@ a.row:hover { background: color-mix(in srgb, var(--card-2) 70%, transparent); bo
 .clan-pill { font-size: 11px; font-weight: 600; color: var(--grafite-i); background: var(--grafite-t); border-radius: 999px; padding: 2px 8px; white-space: nowrap; }
 
 /* ---------- vila: grade de unidades ---------- */
-.units { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
-.unit { background: var(--card-2); border-radius: 14px; padding: 8px 10px; display: grid; gap: 6px; min-width: 0; }
+.units { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(150px, 100%), 1fr)); gap: 8px; }
+@media (max-width: 600px) { .units { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.unit { background: var(--card-2); border-radius: 14px; padding: 8px 10px; display: grid; gap: 6px; min-width: 0; overflow: hidden; }
 .unit .u-top { display: flex; justify-content: space-between; gap: 6px; font-size: 12.5px; }
 .unit .u-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--tinta-2); }
 .unit .u-lvl { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -394,7 +396,8 @@ a.row:hover { background: color-mix(in srgb, var(--card-2) 70%, transparent); bo
 .uico { position: relative; display: inline-grid; place-items: center; flex: none; border-radius: 9px; overflow: hidden;
   background: var(--card-3); color: var(--tinta-2); font-size: 11px; font-weight: 700; vertical-align: middle; }
 .uico img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.unit .u-top { align-items: center; }
+.unit .u-top { align-items: center; min-width: 0; }
+.unit { grid-template-columns: minmax(0, 1fr); }
 .unit .u-name { flex: 1; min-width: 0; }
 .pr-label { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .medal { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; font-size: 12px; font-weight: 700; flex: none;
@@ -404,3 +407,28 @@ a.row:hover { background: color-mix(in srgb, var(--card-2) 70%, transparent); bo
 .medal.m3 { background: var(--pessego-t); color: var(--pessego-i); box-shadow: inset 0 0 0 1.5px var(--pessego-f); }
 
 @media (max-width: 600px) { .row.act { flex-wrap: wrap; } .row.act .grow { flex-basis: 100%; } }
+
+/* ---------- perfil: resumo da vila (estilo Clash of Stats) ---------- */
+.thimg { position: relative; display: inline-grid; place-items: center; flex: none; }
+.thimg b { font: 600 12px var(--font); color: var(--tinta-2); background: var(--card-3); border-radius: 50%; width: 100%; height: 100%; display: grid; place-items: center; }
+.thimg img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 4px 8px rgb(0 0 0 / .18)); }
+.vgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 36px; }
+@media (max-width: 900px) { .vgrid { grid-template-columns: 1fr; } }
+.vcat { display: grid; grid-template-columns: 52px 1fr; gap: 12px; padding: 10px 0; border-top: 1px solid var(--borda); }
+.vcat:first-of-type, .sec-h + .vcat { border-top: 0; }
+.vcat-ico .uico { border-radius: 14px; }
+.vcat-body { min-width: 0; display: grid; gap: 6px; }
+.vcat-h { display: flex; align-items: baseline; gap: 2px; flex-wrap: wrap; }
+.vcat-h b { font: 400 22px/1 var(--font-titulo); letter-spacing: -.02em; }
+.vcat-l { margin-left: 10px; font-size: 12.5px; color: var(--tinta-2); font-weight: 600; }
+.pend, .uplog { display: flex; flex-wrap: wrap; gap: 8px 10px; margin-top: 4px; }
+.pend-u, .up-u { position: relative; display: inline-block; }
+.pend-u .uico, .up-u .uico { border-radius: 50%; background: var(--card-2); }
+.pend-u em, .up-u em { position: absolute; right: -6px; bottom: -4px; font-style: normal; font-size: 10.5px; font-weight: 700; line-height: 1;
+  padding: 3px 5px; border-radius: 999px; background: var(--ceu-f); color: #fff; border: 2px solid var(--card); font-variant-numeric: tabular-nums; }
+.pend-u em { background: var(--grafite-f); }
+.up-u .thimg b { font-size: 9px; }
+.maxed { font-size: 12.5px; color: var(--bom); font-weight: 600; }
+.roles { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; }
+.role-b { display: grid; gap: 4px; }
+.role-n { font-weight: 600; }

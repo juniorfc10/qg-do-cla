@@ -206,6 +206,40 @@ export function demoBackend() {
   let reports = [];
   try { reports = JSON.parse(localStorage.getItem(RKEY)) || []; } catch { /* */ }
   const saveReports = () => { try { localStorage.setItem(RKEY, JSON.stringify(reports)); } catch { /* */ } };
+  // evoluções e passagens pelo clã de exemplo
+  const rr = rng(77);
+  const upgrades = new Map(), clanLog = new Map();
+  const SIEGE_S = new Set(SIEGE), PETS_S = new Set(PETS);
+  for (const p of D.players) {
+    const ups = [];
+    const pool = [...p.heroes.map((u) => ["hero", u]), ...p.troops.map((u) => [SIEGE_S.has(u.name) ? "siege" : PETS_S.has(u.name) ? "pet" : "troop", u]),
+      ...p.spells.map((u) => ["spell", u]), ...p.equipment.map((u) => ["equipment", u])];
+    const n = 8 + Math.floor(rr() * 30);
+    for (let i = 0; i < n; i++) {
+      const [cat, u] = pool[Math.floor(rr() * pool.length)];
+      const days = Math.floor(rr() * 150);
+      const to = Math.max(2, u.level - Math.floor(days / 40));
+      ups.push({ id: i, player_tag: p.tag, category: cat, name: u.name, from_level: to - 1, to_level: to,
+        detected_at: new Date(Date.now() - days * 864e5).toISOString() });
+    }
+    if (rr() < 0.3) ups.push({ id: 999, player_tag: p.tag, category: "cv", name: "Town Hall", from_level: p.th_level - 1, to_level: p.th_level,
+      detected_at: new Date(Date.now() - Math.floor(rr() * 120) * 864e5).toISOString() });
+    upgrades.set(p.tag, ups.sort((a, b) => b.detected_at.localeCompare(a.detected_at)));
+    const C = D.clans.find((c) => c.tag === p.clan_tag) || D.clans[0];
+    const joined = Date.now() - (30 + Math.floor(rr() * 700)) * 864e5;
+    const stays = [];
+    if (p.role !== "member" && rr() < 0.8) {
+      const promo = joined + (Date.now() - joined) * (0.3 + rr() * 0.4);
+      stays.push({ player_tag: p.tag, clan_tag: C.tag, clan_name: C.name, role: "member", first_seen: new Date(joined).toISOString(), last_seen: new Date(promo).toISOString() });
+      stays.push({ player_tag: p.tag, clan_tag: C.tag, clan_name: C.name, role: p.role, first_seen: new Date(promo).toISOString(), last_seen: p.in_clan ? new Date().toISOString() : new Date(Date.now() - 3 * 864e5).toISOString() });
+    } else {
+      stays.push({ player_tag: p.tag, clan_tag: C.tag, clan_name: C.name, role: p.role, first_seen: new Date(joined).toISOString(), last_seen: p.in_clan ? new Date().toISOString() : new Date(Date.now() - 3 * 864e5).toISOString() });
+    }
+    if (rr() < 0.25) { const o = D.clans.find((c) => c.tag !== C.tag); if (o) stays.unshift({ player_tag: p.tag, clan_tag: o.tag, clan_name: o.name, role: "member",
+      first_seen: new Date(joined - 120 * 864e5).toISOString(), last_seen: new Date(joined - 2 * 864e5).toISOString() }); }
+    clanLog.set(p.tag, stays.sort((a, b) => b.first_seen.localeCompare(a.first_seen)));
+  }
+
   // bônus de exemplo: temporadas anteriores
   const seasonOf = (m) => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - m); return d.toISOString().slice(0, 7); };
   const bonus = [];
@@ -256,6 +290,9 @@ export function demoBackend() {
         parts: D.members.filter((m) => m.side === "clan" && m.player_tag === t).map(wrap),
       });
     },
+
+    playerUpgrades: (t) => delay(upgrades.get(t) || []),
+    playerClanLog: (t) => delay(clanLog.get(t) || []),
 
     reports: () => delay(reports.map(({ data, ...rest }) => rest)),
     createReport: async (rep) => {

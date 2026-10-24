@@ -437,6 +437,62 @@ def home(items: list | None, village: str = "home") -> list[dict]:
     ]
 
 
+SIEGE = {"Wall Wrecker", "Battle Blimp", "Stone Slammer", "Siege Barracks", "Log Launcher", "Flame Flinger",
+         "Battle Drill", "Troop Launcher", "Sky Wagon"}
+PETS = {"L.A.S.S.I", "Electro Owl", "Mighty Yak", "Unicorn", "Frosty", "Diggy", "Poison Lizard", "Phoenix",
+        "Spirit Fox", "Angry Jelly", "Sneezy", "Greedy Raven"}
+
+
+def _as_list(v):
+    if isinstance(v, str):
+        try:
+            return json.loads(v)
+        except ValueError:
+            return []
+    return v or []
+
+
+def record_upgrades(cur, tag: str, old: tuple | None, new: dict) -> int:
+    """Compara níveis antigos x novos e grava cada evolução. Jogador novo não gera registros (é a base)."""
+    if not old:
+        return 0
+    o_heroes, o_troops, o_spells, o_equip, o_bheroes, o_btroops, o_th, o_bh = old
+    rows = []
+
+    def diff(old_items, new_items, cat_of):
+        prev = {i.get("name"): i.get("level") or 0 for i in _as_list(old_items)}
+        for i in new_items:
+            before = prev.get(i["name"])
+            if before is not None and (i["level"] or 0) > before:
+                rows.append((tag, cat_of(i["name"]), i["name"], before, i["level"]))
+
+    diff(o_heroes, new["heroes"], lambda n: "hero")
+    diff(o_troops, new["troops"], lambda n: "siege" if n in SIEGE else "pet" if n in PETS else "troop")
+    diff(o_spells, new["spells"], lambda n: "spell")
+    diff(o_equip, new["equipment"], lambda n: "equipment")
+    diff(o_bheroes, new["builder_heroes"], lambda n: "bh_hero")
+    diff(o_btroops, new["builder_troops"], lambda n: "bh_troop")
+    if o_th and new["th"] and int(new["th"]) > int(o_th):
+        rows.append((tag, "cv", "Town Hall", int(o_th), new["th"]))
+    if o_bh and new["bh"] and int(new["bh"]) > int(o_bh):
+        rows.append((tag, "bh", "Builder Hall", int(o_bh), new["bh"]))
+    if rows:
+        cur.executemany("insert into player_upgrades (player_tag, category, name, from_level, to_level) values (%s,%s,%s,%s,%s)", rows)
+    return len(rows)
+
+
+def log_clan_stay(cur, tag: str, clan: dict, role: str | None) -> None:
+    """Mantém o período do jogador em cada clã/cargo. Mais de 2 dias sem ser visto abre um novo período."""
+    cur.execute("select id from player_clan_log where player_tag = %s and clan_tag = %s and coalesce(role,'') = coalesce(%s,'') "
+                "and last_seen > now() - interval '48 hours' order by last_seen desc limit 1", (tag, clan["tag"], role))
+    row = cur.fetchone()
+    if row:
+        cur.execute("update player_clan_log set last_seen = now(), clan_name = %s where id = %s", (clan.get("name"), row[0]))
+    else:
+        cur.execute("insert into player_clan_log (player_tag, clan_tag, clan_name, role) values (%s,%s,%s,%s)",
+                    (tag, clan["tag"], clan.get("name"), role))
+
+
 def collect_players(api: CocApi, cur, clan: dict) -> list[str]:
     members = clan.get("memberList") or []
     if not members:
@@ -454,6 +510,13 @@ def collect_players(api: CocApi, cur, clan: dict) -> list[str]:
                  for e in p.get("heroEquipment") or [] if e.get("village", "home") == "home"]
         league = p.get("leagueTier") or p.get("league") or {}
         bh, bt = home(p.get("heroes"), "builderBase"), home(p.get("troops"), "builderBase")
+        cur.execute("select heroes, troops, spells, equipment, builder_heroes, builder_troops, th_level, builder_hall "
+                    "from players where tag = %s", (p["tag"],))
+        old = cur.fetchone()
+        record_upgrades(cur, p["tag"], old, {"heroes": heroes, "troops": troops, "spells": spells, "equipment": equip,
+                                             "builder_heroes": bh, "builder_troops": bt,
+                                             "th": p.get("townHallLevel"), "bh": p.get("builderHallLevel")})
+        log_clan_stay(cur, p["tag"], clan, p.get("role") or m.get("role"))
         cur.execute(
             """insert into players (tag, name, role, th_level, th_weapon, exp_level, trophies, best_trophies, war_stars,
                  attack_wins, defense_wins, donations, donations_received, league_name, league_icon, builder_hall,

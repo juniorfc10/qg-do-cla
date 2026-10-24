@@ -86,6 +86,12 @@ export const NOMES = {
   "Spirit Fox": "Raposa Espiritual",
   "Angry Jelly": "Água-viva Brava",
   "Sneezy": "Sneezy",
+  "Greedy Raven": "Corvo Ganancioso",
+  "Sky Wagon": "Carroça Voadora",
+  "Ruin Witch": "Bruxa da Ruína",
+  "Angry Spell": "Feitiço da Raiva",
+  "Meteor Staff": "Cajado de Meteoro",
+  "Monolith Arrow": "Flecha do Monólito",
 
   // Equipamentos — Rei Bárbaro
   "Barbarian Puppet": "Boneco de Bárbaro",
@@ -151,6 +157,6 @@ export const NOMES = {
 
 export const nome = (n) => NOMES[n] || n;
 
-// Imagens: coloque arquivos PNG em web/img/unidades/ com o nome em inglês em minúsculas e
-// traços (ex.: barbarian-king.png, archer-queen.png). Sem o arquivo, aparece a inicial.
+// Imagens: web/img/unidades/<nome-em-ingles-com-tracos>.webp (ex.: barbarian-king.webp).
+// Sem o arquivo, aparece a inicial. Créditos em web/img/LICENSE-imagens.txt.
 export const slug = (n) => String(n || "").toLowerCase().replace(/\./g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");

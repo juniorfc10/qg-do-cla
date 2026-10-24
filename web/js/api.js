@@ -136,6 +136,9 @@ const supabaseBackend = {
     return { attacks, defs, parts };
   },
 
+  playerUpgrades(tag) { return rest(`player_upgrades?select=*&player_tag=eq.${q(tag)}&order=detected_at.desc&limit=2000`); },
+  playerClanLog(tag) { return rest(`player_clan_log?select=*&player_tag=eq.${q(tag)}&order=first_seen.desc`); },
+
   // ---------- relatórios ----------
   reports() { return rest("reports?select=id,slug,title,subtitle,params,created_at,created_by_email,revoked&order=created_at.desc"); },
   async createReport(rep) {

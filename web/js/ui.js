@@ -46,10 +46,17 @@ export const HERO_SHORT = {
   "Barbarian King": "RB", "Archer Queen": "RA", "Grand Warden": "GG", "Royal Champion": "CR", "Minion Prince": "PS", "Dragon Duke": "DD",
 };
 
-/** Ícone da unidade: usa web/img/unidades/<slug>.png se existir; senão mostra a inicial. */
-export function unitIcon(name, size = 28) {
+/** Ícone da unidade (img/unidades/<slug>.webp). Sem imagem, mostra a inicial. builder=true para a vila do construtor. */
+export function unitIcon(name, size = 28, builder = false) {
   const n = nome(name);
-  return `<span class="uico" style="width:${size}px;height:${size}px"><b>${esc(n.replace(/[^A-Za-zÀ-ú]/g, "").slice(0, 1))}</b><img src="img/unidades/${slug(name)}.png" alt="" loading="lazy" onerror="this.remove()"></span>`;
+  const sl = slug(name);
+  const file = builder && sl === "baby-dragon" ? "bb-baby-dragon" : sl;
+  return `<span class="uico" style="width:${size}px;height:${size}px" title="${esc(n)}"><b>${esc(n.replace(/[^A-Za-zÀ-ú]/g, "").slice(0, 1))}</b><img src="img/unidades/${file}.webp" alt="" loading="lazy" onerror="this.remove()"></span>`;
+}
+
+/** Imagem do Centro de Vila. */
+export function thImg(level, size = 64) {
+  return `<span class="thimg" style="width:${size}px;height:${size}px"><b>CV${esc(level ?? "?")}</b><img src="img/cv/${esc(level)}.webp" alt="Centro de Vila ${esc(level)}" onerror="this.remove()"></span>`;
 }
 
 export function result(w) {

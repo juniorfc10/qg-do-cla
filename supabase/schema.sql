@@ -196,6 +196,35 @@ create table if not exists collector_runs (
 );
 
 -- ---------------------------------------------------------------------
+-- Evoluções detectadas (heróis, tropas, feitiços, equipamentos, CV...)
+-- O coletor compara os níveis do dia com os do dia anterior.
+-- ---------------------------------------------------------------------
+create table if not exists player_upgrades (
+  id           bigserial primary key,
+  player_tag   text not null,
+  detected_at  timestamptz not null default now(),
+  category     text not null,      -- hero, troop, spell, equipment, pet, siege, cv, bh_hero, bh_troop, bh
+  name         text not null,
+  from_level   int,
+  to_level     int
+);
+create index if not exists player_upgrades_player_idx on player_upgrades (player_tag, detected_at desc);
+
+-- ---------------------------------------------------------------------
+-- Passagens do jogador pelos clãs acompanhados (cargo e período)
+-- ---------------------------------------------------------------------
+create table if not exists player_clan_log (
+  id          bigserial primary key,
+  player_tag  text not null,
+  clan_tag    text not null,
+  clan_name   text,
+  role        text,
+  first_seen  timestamptz not null default now(),
+  last_seen   timestamptz not null default now()
+);
+create index if not exists player_clan_log_player_idx on player_clan_log (player_tag, last_seen desc);
+
+-- ---------------------------------------------------------------------
 -- Bônus da liga (CWL): quem recebeu, quanto, e quem está na fila
 -- ---------------------------------------------------------------------
 create table if not exists cwl_bonus (
@@ -227,11 +256,13 @@ alter table war_attacks      enable row level security;
 alter table reports          enable row level security;
 alter table collector_runs   enable row level security;
 alter table cwl_bonus        enable row level security;
+alter table player_upgrades  enable row level security;
+alter table player_clan_log  enable row level security;
 
 do $$
 declare t text;
 begin
-  foreach t in array array['clan','players','player_snapshots','wars','war_members','war_attacks','collector_runs']
+  foreach t in array array['clan','players','player_snapshots','wars','war_members','war_attacks','collector_runs','player_upgrades','player_clan_log']
   loop
     execute format('drop policy if exists "core le" on %I', t);
     execute format('create policy "core le" on %I for select to authenticated using (is_member())', t);
