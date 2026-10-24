@@ -476,3 +476,18 @@ a.row:hover { background: color-mix(in srgb, var(--card-2) 70%, transparent); bo
 .vlink > span { font-size: 20px; color: var(--tinta-3); }
 .bottom-nav.dense .nav-link span { display: none; }
 .bottom-nav.dense .nav-link { height: 46px; }
+
+/* ---------- tabelas no celular: coluna do nome estreita ---------- */
+@media (max-width: 860px) {
+  table { font-size: 12.5px; }
+  th, td { padding: 8px 7px; }
+  th { font-size: 11px; }
+  .sticky-col {
+    width: 116px; min-width: 116px; max-width: 116px; white-space: normal;
+    box-shadow: 8px 0 10px -8px rgb(0 0 0 / .45);
+  }
+  .sticky-col .pname { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sticky-col .th { height: 17px; min-width: 0; padding: 0 6px; font-size: 10.5px; margin-top: 3px; }
+  .sticky-col .clan-pill { display: none; }
+  .table-wrap { margin: 0 -20px; padding: 0 20px 0 0; }
+}
