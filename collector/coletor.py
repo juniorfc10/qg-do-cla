@@ -558,4 +558,13 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except SystemExit as e:
+        if e.code not in (None, 0):
+            # aparece como aviso na página da execução no GitHub
+            print(f"::error title=Coletor::{e.code}", flush=True)
+        raise
+    except Exception as e:
+        print(f"::error title=Coletor::{type(e).__name__}: {e}", flush=True)
+        raise
