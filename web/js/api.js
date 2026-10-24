@@ -1,0 +1,155 @@
+// Acesso a dados: Supabase (REST + Auth via fetch, sem bibliotecas) ou modo demonstração.
+import { demoBackend } from "./demo.js";
+
+const cfg = window.QG_CONFIG || {};
+const DEMO = !cfg.SUPABASE_URL || !cfg.SUPABASE_ANON_KEY || new URLSearchParams(location.search).has("demo");
+const BASE = (cfg.SUPABASE_URL || "").replace(/\/$/, "");
+const ANON = cfg.SUPABASE_ANON_KEY;
+const SKEY = "qg.session";
+
+const store = {
+  get() { try { return JSON.parse(localStorage.getItem(SKEY)); } catch { return null; } },
+  set(v) { try { v ? localStorage.setItem(SKEY, JSON.stringify(v)) : localStorage.removeItem(SKEY); } catch { /* sem storage */ } },
+};
+let mem = store.get();
+
+function saveSession(d) {
+  mem = {
+    access_token: d.access_token,
+    refresh_token: d.refresh_token,
+    expires_at: Math.floor(Date.now() / 1000) + (+d.expires_in || 3600),
+    email: d.user?.email || d.email || mem?.email,
+  };
+  store.set(mem);
+}
+
+async function token() {
+  if (!mem) return null;
+  if (mem.expires_at - 60 < Date.now() / 1000) {
+    const r = await fetch(`${BASE}/auth/v1/token?grant_type=refresh_token`, {
+      method: "POST", headers: { apikey: ANON, "Content-Type": "application/json" },
+      body: JSON.stringify({ refresh_token: mem.refresh_token }),
+    });
+    if (!r.ok) { mem = null; store.set(null); return null; }
+    saveSession(await r.json());
+  }
+  return mem.access_token;
+}
+
+async function rest(path, { method = "GET", body, prefer, anon = false } = {}) {
+  const t = anon ? null : await token();
+  const headers = { apikey: ANON, Authorization: `Bearer ${t || ANON}`, "Content-Type": "application/json" };
+  if (prefer) headers.Prefer = prefer;
+  const r = await fetch(`${BASE}/rest/v1/${path}`, { method, headers, body: body ? JSON.stringify(body) : undefined });
+  if (!r.ok) {
+    let msg = `${r.status}`;
+    try { const j = await r.json(); msg = j.message || j.hint || msg; } catch { /* */ }
+    throw new Error(msg);
+  }
+  if (r.status === 204) return null;
+  const txt = await r.text();
+  return txt ? JSON.parse(txt) : null;
+}
+
+const q = encodeURIComponent;
+const iso = (d) => new Date(d).toISOString();
+
+const supabaseBackend = {
+  isDemo: false,
+
+  // ---------- autenticação ----------
+  session: () => mem,
+  handleRedirect() {
+    const h = location.hash;
+    if (!h.includes("access_token=")) return false;
+    const p = new URLSearchParams(h.replace(/^#\/?/, ""));
+    let email = null;
+    try { email = JSON.parse(atob(p.get("access_token").split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).email; } catch { /* */ }
+    saveSession({ access_token: p.get("access_token"), refresh_token: p.get("refresh_token"), expires_in: p.get("expires_in"), email });
+    history.replaceState(null, "", location.pathname + location.search + "#/");
+    return true;
+  },
+  async sendLogin(email) {
+    const redirect = location.origin + location.pathname;
+    const r = await fetch(`${BASE}/auth/v1/otp?redirect_to=${q(redirect)}`, {
+      method: "POST", headers: { apikey: ANON, "Content-Type": "application/json" },
+      body: JSON.stringify({ email, create_user: true }),
+    });
+    if (!r.ok) {
+      const j = await r.json().catch(() => ({}));
+      throw new Error(j.msg || j.message || j.error_description || `Erro ${r.status}`);
+    }
+  },
+  async verifyCode(email, code) {
+    const r = await fetch(`${BASE}/auth/v1/verify`, {
+      method: "POST", headers: { apikey: ANON, "Content-Type": "application/json" },
+      body: JSON.stringify({ type: "email", email, token: code.trim() }),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.msg || j.message || "Código inválido ou expirado");
+    saveSession(j);
+  },
+  async logout() {
+    const t = await token().catch(() => null);
+    if (t) fetch(`${BASE}/auth/v1/logout`, { method: "POST", headers: { apikey: ANON, Authorization: `Bearer ${t}` } }).catch(() => {});
+    mem = null; store.set(null);
+  },
+  async me() {
+    const [member, admin] = await Promise.all([rest("rpc/is_member", { method: "POST", body: {} }), rest("rpc/is_admin", { method: "POST", body: {} })]);
+    return { email: mem?.email, member: !!member, admin: !!admin };
+  },
+
+  // ---------- dados ----------
+  clans() { return rest("clan?select=*&order=position.asc.nullslast,name.asc"); },
+  async lastRun() { return (await rest("collector_runs?select=*&ok=eq.true&order=finished_at.desc&limit=1"))?.[0] || null; },
+  players({ all = false, clan } = {}) {
+    return rest(`players?select=*${all ? "" : "&in_clan=eq.true"}${clan ? `&clan_tag=eq.${q(clan)}` : ""}&order=th_level.desc,exp_level.desc`);
+  },
+  async player(tag) { return (await rest(`players?select=*&tag=eq.${q(tag)}`))?.[0] || null; },
+  snapshots(tag) { return rest(`player_snapshots?select=*&player_tag=eq.${q(tag)}&order=snap_date.asc`); },
+  wars({ from, to, types, clan, limit = 500 } = {}) {
+    let p = `wars?select=*&order=start_time.desc.nullslast&limit=${limit}`;
+    if (clan) p += `&clan_tag=eq.${q(clan)}`;
+    if (types?.length) p += `&war_type=in.(${types.join(",")})`;
+    if (from) p += `&start_time=gte.${q(iso(from))}`;
+    if (to) p += `&start_time=lt.${q(iso(to))}`;
+    return rest(p);
+  },
+  async war(id) {
+    const [w, members, attacks] = await Promise.all([
+      rest(`wars?select=*&id=eq.${q(id)}`),
+      rest(`war_members?select=*&war_id=eq.${q(id)}&order=map_position.asc`),
+      rest(`war_attacks?select=*&war_id=eq.${q(id)}&order=attack_order.asc`),
+    ]);
+    return { war: w?.[0] || null, members, attacks };
+  },
+  warStats({ from, to, types, clan = null }) {
+    return rest("rpc/war_player_stats", { method: "POST", body: { p_from: iso(from), p_to: iso(to), p_types: types, p_clan: clan || null } });
+  },
+  async playerWarHistory(tag) {
+    const W = "wars(id,war_type,start_time,opponent_name,clan_name,clan_tag,state,attacks_per_member)";
+    const [attacks, defs, parts] = await Promise.all([
+      rest(`war_attacks?select=*,${W}&attacker_tag=eq.${q(tag)}&side=eq.clan`),
+      rest(`war_attacks?select=*,${W}&defender_tag=eq.${q(tag)}&side=eq.opponent`),
+      rest(`war_members?select=war_id,attacks_used,th_level,map_position,${W}&player_tag=eq.${q(tag)}&side=eq.clan`),
+    ]);
+    return { attacks, defs, parts };
+  },
+
+  // ---------- relatórios ----------
+  reports() { return rest("reports?select=id,slug,title,subtitle,params,created_at,created_by_email,revoked&order=created_at.desc"); },
+  async createReport(rep) {
+    const rows = await rest("reports", { method: "POST", body: { ...rep, created_by_email: mem?.email }, prefer: "return=representation" });
+    return rows[0];
+  },
+  revokeReport(id) { return rest(`reports?id=eq.${q(id)}`, { method: "PATCH", body: { revoked: true } }); },
+  async publicReport(slug) { return (await rest("rpc/get_public_report", { method: "POST", body: { p_slug: slug }, anon: true }))?.[0] || null; },
+
+  // ---------- acesso ----------
+  access() { return rest("members_access?select=*&order=created_at.asc"); },
+  addAccess(email, admin = false) { return rest("members_access", { method: "POST", body: { email: email.trim().toLowerCase(), is_admin: admin } }); },
+  removeAccess(email) { return rest(`members_access?email=eq.${q(email)}`, { method: "DELETE" }); },
+  setAdmin(email, admin) { return rest(`members_access?email=eq.${q(email)}`, { method: "PATCH", body: { is_admin: admin } }); },
+};
+
+export const api = DEMO ? demoBackend() : supabaseBackend;

@@ -1,0 +1,261 @@
+// Modo demonstração: dados fictícios gerados no navegador, para ver o app antes de ligar o banco.
+import { playerStats } from "./stats.js";
+
+function rng(seed) {
+  return () => {
+    seed |= 0; seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const NAMES = ["Lobo Guará", "Mestre Kiko", "DonaBete", "Zé do Caixão", "Thor_BR", "Juju Sniper", "Capitão Nuno",
+  "Ratão", "Gabi Rush", "PedroTH", "Vovó Bárbara", "Neguinho", "Tchê Gaúcho", "Sombra", "Dark Elias", "Lulinha",
+  "Barão", "Magrão", "Dani Fênix", "Tio Patinhas", "Cebolinha", "Xerife", "Valquíria", "Pirata", "Furacão",
+  "Mineirinho", "Baiano", "Rainha Má", "Cabeção", "Bigode", "Fofão", "Ninja"];
+const OPP = ["Clã Tupã", "Guerreiros do Norte", "Os Brabos", "Legião Lusa", "Dragões BR", "Família Clash", "Elite PT",
+  "Spartanos", "Raízes", "Bando da Lua", "Tropa de Elite", "Os Imortais", "Reino Sul", "Vikings BR", "Fúria Azul",
+  "Clã do Sertão", "Os Lendários", "Alcateia", "Cangaço", "Estrela D'Alva"];
+const HEROES = [["Barbarian King", 7], ["Archer Queen", 8], ["Minion Prince", 9], ["Grand Warden", 11], ["Royal Champion", 13]];
+const HMAX = { 7: 10, 8: 20, 9: 30, 10: 40, 11: 50, 12: 65, 13: 75, 14: 85, 15: 90, 16: 95, 17: 100 };
+const TROOPS = ["Barbarian", "Archer", "Giant", "Goblin", "Wall Breaker", "Balloon", "Wizard", "Healer", "Dragon", "P.E.K.K.A",
+  "Baby Dragon", "Miner", "Electro Dragon", "Yeti", "Dragon Rider", "Electro Titan", "Root Rider", "Hog Rider", "Valkyrie", "Golem",
+  "Witch", "Lava Hound", "Bowler", "Ice Golem", "Headhunter"];
+const SPELLS = ["Lightning Spell", "Healing Spell", "Rage Spell", "Jump Spell", "Freeze Spell", "Clone Spell", "Invisibility Spell",
+  "Recall Spell", "Poison Spell", "Earthquake Spell", "Haste Spell", "Skeleton Spell", "Bat Spell"];
+
+const SIEGE = ["Wall Wrecker", "Battle Blimp", "Stone Slammer", "Siege Barracks", "Log Launcher", "Flame Flinger", "Battle Drill"];
+const PETS = ["L.A.S.S.I", "Electro Owl", "Mighty Yak", "Unicorn", "Frosty", "Diggy", "Poison Lizard", "Phoenix", "Spirit Fox", "Angry Jelly"];
+const EQUIP = ["Barbarian Puppet", "Rage Vial", "Earthquake Boots", "Giant Gauntlet", "Archer Puppet", "Invisibility Vial", "Giant Arrow",
+  "Frozen Arrow", "Eternal Tome", "Life Gem", "Rage Gem", "Healing Tome", "Royal Gem", "Seeking Shield", "Haste Vial", "Spiky Ball"];
+const BH_HEROES = [["Battle Machine", 5], ["Battle Copter", 10]];
+const BH_TROOPS = ["Raged Barbarian", "Sneaky Archer", "Boxer Giant", "Beta Minion", "Bomber", "Baby Dragon", "Cannon Cart",
+  "Night Witch", "Drop Ship", "Power P.E.K.K.A", "Hog Glider", "Electrofire Wizard"];
+const CLANS = [
+  { tag: "#2QG0CLA9", name: "QG Brasil", clan_level: 21, war_league: "Cristal I", war_wins: 412, war_losses: 133, war_ties: 9, war_win_streak: 4, position: 0 },
+  { tag: "#9QG2ACAD", name: "QG Academia", clan_level: 12, war_league: "Ouro II", war_wins: 96, war_losses: 61, war_ties: 3, war_win_streak: 1, position: 1 },
+];
+
+const tag = (r) => "#" + Array.from({ length: 8 }, () => "0289PYLQGRJCUV"[Math.floor(r() * 14)]).join("");
+
+function build() {
+  const r = rng(20261024);
+  const now = Date.now();
+  const day = 864e5;
+
+  const thPool = [17, 17, 16, 16, 16, 16, 15, 15, 15, 15, 15, 14, 14, 14, 14, 14, 13, 13, 13, 13, 12, 12, 12, 12, 11, 11, 11, 10, 10, 9, 15, 13];
+  const roles = ["leader", "coLeader", "coLeader", "coLeader", "admin", "admin", "admin", "admin"];
+
+  const players = NAMES.map((name, i) => {
+    const thl = thPool[i];
+    const fill = 0.55 + r() * 0.45;
+    const heroes = HEROES.filter(([, need]) => thl >= need).map(([hn, need]) => {
+      const max = Math.max(5, Math.round(HMAX[thl] * (hn === "Royal Champion" ? 0.5 : hn === "Grand Warden" ? 0.8 : hn === "Minion Prince" ? 0.9 : 1)));
+      return { name: hn, level: Math.max(1, Math.round(max * Math.min(1, fill + (r() - 0.5) * 0.15))), max };
+    });
+    const troops = TROOPS.slice(0, Math.min(TROOPS.length, 8 + thl)).map((t) => {
+      const max = Math.max(2, Math.round(thl * 0.7 + r() * 3));
+      return { name: t, level: Math.max(1, Math.round(max * Math.min(1, fill + 0.1 + (r() - 0.5) * 0.2))), max };
+    });
+    const spells = SPELLS.slice(0, Math.min(SPELLS.length, thl - 3)).map((s) => {
+      const max = Math.max(2, Math.round(thl * 0.45));
+      return { name: s, level: Math.max(1, Math.round(max * Math.min(1, fill + 0.1))), max };
+    });
+    if (thl >= 12) SIEGE.slice(0, Math.min(SIEGE.length, thl - 10)).forEach((t) => troops.push({ name: t, level: Math.max(1, Math.round(4 * fill)), max: 4 }));
+    if (thl >= 14) PETS.slice(0, Math.min(PETS.length, (thl - 13) * 3)).forEach((t) => troops.push({ name: t, level: Math.max(1, Math.round(10 * fill)), max: 10 }));
+    const equipment = thl >= 8 ? EQUIP.slice(0, Math.min(EQUIP.length, thl - 4)).map((e, k) => {
+      const max = k % 3 === 0 ? 27 : 18;
+      return { name: e, level: Math.max(1, Math.round(max * Math.min(1, fill - 0.1 + r() * 0.2))), max };
+    }) : [];
+    const bhl = Math.min(10, Math.max(4, thl - 6));
+    const builder_heroes = BH_HEROES.filter(([, need]) => bhl >= need).map(([hn]) => {
+      const max = hn === "Battle Machine" ? 35 : 35;
+      return { name: hn, level: Math.max(1, Math.round(max * Math.min(1, fill * (bhl / 10)))), max };
+    });
+    const builder_troops = BH_TROOPS.slice(0, bhl + 2).map((t) => ({ name: t, level: Math.max(1, Math.round(18 * Math.min(1, fill * (bhl / 10)))), max: 18 }));
+    const C = i < 22 ? CLANS[0] : CLANS[1];
+    const trophies = Math.round(1800 + thl * 260 + (r() - 0.5) * 900);
+    return {
+      tag: tag(r), name, role: roles[i] || "member", th_level: thl, th_weapon: thl >= 12 ? 1 + Math.floor(r() * 5) : null,
+      exp_level: Math.round(80 + thl * 13 + r() * 40), trophies, best_trophies: trophies + Math.round(r() * 800),
+      war_stars: Math.round(200 + thl * 60 + r() * 900), attack_wins: Math.round(r() * 120), defense_wins: Math.round(r() * 20),
+      donations: Math.round(r() * 2500), donations_received: Math.round(r() * 1800),
+      league_name: thl >= 15 ? "Legend League" : thl >= 13 ? "Titan League I" : "Champion League II", league_icon: null,
+      builder_hall: bhl, builder_trophies: Math.round(1500 + bhl * 350 + r() * 600), builder_heroes, builder_troops,
+      capital_contributions: Math.round(r() * 400000), clan_tag: C.tag, clan_name: C.name,
+      war_preference: r() > 0.12 ? "in" : "out", heroes, troops, spells, equipment, in_clan: true,
+      skill: 0.35 + r() * 0.6, updated_at: new Date(now - 2 * 36e5).toISOString(),
+    };
+  });
+  // dois ex-membros com histórico
+  players.push({ ...players[9], tag: tag(r), name: "Saiu Ontem", in_clan: false, skill: 0.3 });
+  players.push({ ...players[20], tag: tag(r), name: "Ex-Membro", in_clan: false, skill: 0.5 });
+
+  const snapshots = new Map();
+  for (const p of players) {
+    const pts = [];
+    let tro = p.trophies - Math.round(r() * 500), hsum = p.heroes.reduce((a, h) => a + h.level, 0) - Math.round(4 + r() * 10);
+    let ws = p.war_stars - 140;
+    for (let d = 60; d >= 0; d -= 1) {
+      tro += Math.round((r() - 0.42) * 40); ws += r() < 0.35 ? Math.round(r() * 6) : 0;
+      if (r() < 0.12) hsum += 1;
+      pts.push({ player_tag: p.tag, snap_date: new Date(now - d * day).toISOString().slice(0, 10), trophies: d === 0 ? p.trophies : tro,
+        war_stars: d === 0 ? p.war_stars : ws, heroes_total: d === 0 ? p.heroes.reduce((a, h) => a + h.level, 0) : Math.min(hsum, p.heroes.reduce((a, h) => a + h.level, 0)),
+        th_level: p.th_level, exp_level: p.exp_level });
+    }
+    snapshots.set(p.tag, pts);
+  }
+
+  const wars = [], members = [], attacks = [];
+  function makeWar(C, id, type, start, size, apm, state, extra = {}) {
+    const clanTag = C.tag;
+    const roster = players.filter((p, i) => p.clan_tag === clanTag && (state === "warEnded" && !p.in_clan ? i % 2 === 0 : p.in_clan) && p.war_preference === "in")
+      .sort(() => r() - 0.5).slice(0, size).sort((a, b) => b.th_level - a.th_level || b.exp_level - a.exp_level);
+    size = roster.length;
+    const oppTh = roster.map((p) => Math.max(9, Math.min(17, p.th_level + Math.round((r() - 0.45) * 2))));
+    const opp = oppTh.map((thl, i) => ({ tag: tag(r), th: thl, pos: i + 1 }));
+    roster.forEach((p, i) => members.push({ war_id: id, player_tag: p.tag, side: "clan", name: p.name, th_level: p.th_level, map_position: i + 1, attacks_used: 0 }));
+    opp.forEach((o) => members.push({ war_id: id, player_tag: o.tag, side: "opponent", name: "Inimigo " + o.pos, th_level: o.th, map_position: o.pos, attacks_used: 0 }));
+    let order = 1;
+    const best = new Map();
+    const progress = state === "inWar" ? 0.55 : 1;
+    const ours = { stars: 0, destr: 0, attacks: 0 }, theirs = { stars: 0, destr: 0, attacks: 0 };
+    roster.forEach((p, i) => {
+      for (let k = 0; k < apm; k++) {
+        if (r() > progress || r() < 0.06) continue; // ataque não usado
+        const ti = Math.max(0, Math.min(opp.length - 1, i + Math.round((r() - 0.5) * 4) - (k ? 2 : 0)));
+        const o = opp[ti];
+        const diff = o.th - p.th_level;
+        const pw = p.skill - diff * 0.25 + (r() - 0.5) * 0.5;
+        const stars = pw > 0.75 ? 3 : pw > 0.35 ? 2 : pw > 0.05 ? 1 : 0;
+        const destr = stars === 3 ? 100 : Math.min(99, Math.round(35 + stars * 22 + r() * 15));
+        attacks.push({ war_id: id, attack_order: order++, side: "clan", attacker_tag: p.tag, defender_tag: o.tag, attacker_th: p.th_level,
+          defender_th: o.th, attacker_pos: i + 1, defender_pos: o.pos, stars, destruction: destr, duration: Math.round(70 + r() * 105) });
+        members.find((m) => m.war_id === id && m.player_tag === p.tag).attacks_used++;
+        ours.attacks++;
+        const prev = best.get(o.tag) || { s: 0, d: 0 };
+        if (stars > prev.s || (stars === prev.s && destr > prev.d)) best.set(o.tag, { s: stars, d: destr });
+      }
+    });
+    best.forEach((b) => { ours.stars += b.s; ours.destr += b.d; });
+    const tb = new Map();
+    opp.forEach((o, i) => {
+      for (let k = 0; k < apm; k++) {
+        if (r() > progress * 0.92) continue;
+        const ti = Math.max(0, Math.min(roster.length - 1, i + Math.round((r() - 0.5) * 4)));
+        const d = roster[ti];
+        const pw = 0.62 - (d.th_level - o.th) * 0.25 + (r() - 0.5) * 0.55;
+        const stars = pw > 0.75 ? 3 : pw > 0.35 ? 2 : pw > 0.05 ? 1 : 0;
+        const destr = stars === 3 ? 100 : Math.min(99, Math.round(35 + stars * 22 + r() * 15));
+        attacks.push({ war_id: id, attack_order: order++, side: "opponent", attacker_tag: o.tag, defender_tag: d.tag, attacker_th: o.th,
+          defender_th: d.th_level, attacker_pos: o.pos, defender_pos: ti + 1, stars, destruction: destr, duration: Math.round(70 + r() * 105) });
+        members.find((m) => m.war_id === id && m.player_tag === o.tag).attacks_used++;
+        theirs.attacks++;
+        const prev = tb.get(d.tag) || { s: 0, d: 0 };
+        if (stars > prev.s || (stars === prev.s && destr > prev.d)) tb.set(d.tag, { s: stars, d: destr });
+      }
+    });
+    tb.forEach((b) => { theirs.stars += b.s; theirs.destr += b.d; });
+    const cd = +(ours.destr / size).toFixed(2), od = +(theirs.destr / size).toFixed(2);
+    const result = state !== "warEnded" ? null : ours.stars !== theirs.stars ? (ours.stars > theirs.stars ? "win" : "lose") : cd !== od ? (cd > od ? "win" : "lose") : "tie";
+    const startD = new Date(start);
+    wars.push({
+      id, war_type: type, type_confirmed: true, state, team_size: size, attacks_per_member: apm,
+      preparation_start: new Date(start - 23 * 36e5).toISOString(), start_time: startD.toISOString(),
+      end_time: new Date(start + 24 * 36e5).toISOString(), clan_tag: clanTag, clan_name: C.name,
+      clan_stars: ours.stars, clan_destruction: cd, clan_attacks: ours.attacks,
+      opponent_tag: tag(r), opponent_name: OPP[wars.length % OPP.length], opponent_badge: null,
+      opponent_stars: theirs.stars, opponent_destruction: od, opponent_attacks: theirs.attacks, result, ...extra,
+    });
+  }
+
+  // guerras normais a cada ~2,5 dias (fora da CWL), amistosas de vez em quando, CWL no início do mês
+  const cwlStart = new Date(new Date(now).getFullYear(), new Date(now).getMonth(), 2, 12).getTime();
+  const prevCwl = new Date(new Date(now).getFullYear(), new Date(now).getMonth() - 1, 2, 12).getTime();
+  let n = 0;
+  for (let t = now - 70 * day; t < now - 1.2 * day; t += (2.2 + r()) * day) {
+    const inCwl = (t >= cwlStart - day && t < cwlStart + 9 * day) || (t >= prevCwl - day && t < prevCwl + 9 * day);
+    if (inCwl) continue;
+    makeWar(CLANS[0], `demo-n${n++}`, r() < 0.22 ? "friendly" : "normal", t, r() < 0.3 ? 20 : 15, 2, "warEnded");
+  }
+  for (const [base, season] of [[prevCwl, "prev"], [cwlStart, "cur"]]) {
+    for (let i = 0; i < 7; i++) {
+      const t = base + i * day;
+      if (t > now - 3 * 36e5) break;
+      const s = new Date(base).toISOString().slice(0, 7);
+      makeWar(CLANS[0], `demo-cwl-${season}-${i}`, "cwl", t, 15, 1, "warEnded", { cwl_season: s, cwl_round: i + 1 });
+      makeWar(CLANS[1], `demo-cwl2-${season}-${i}`, "cwl", t, 8, 1, "warEnded", { cwl_season: s, cwl_round: i + 1 });
+    }
+  }
+  for (let t = now - 60 * day, k = 0; t < now - 1.5 * day; t += (3.5 + r() * 2) * day, k++) {
+    makeWar(CLANS[1], `demo-s${k}`, r() < 0.35 ? "friendly" : "normal", t, 8, 2, "warEnded");
+  }
+  makeWar(CLANS[0], "demo-live", "normal", now - 9 * 36e5, 15, 2, "inWar");
+  wars.sort((a, b) => new Date(b.start_time) - new Date(a.start_time));
+
+  const clans = CLANS.map((C) => ({ ...C, description: "Clã de demonstração", badge_url: null, is_war_log_public: true,
+    members: players.filter((p) => p.in_clan && p.clan_tag === C.tag).length, updated_at: new Date(now - 36e5 * 0.6).toISOString() }));
+  return { clans, players, snapshots, wars, members, attacks };
+}
+
+export function demoBackend() {
+  const D = build();
+  const delay = (v) => new Promise((res) => setTimeout(() => res(structuredClone(v)), 120));
+  const RKEY = "qg.demo.reports";
+  let reports = [];
+  try { reports = JSON.parse(localStorage.getItem(RKEY)) || []; } catch { /* */ }
+  const saveReports = () => { try { localStorage.setItem(RKEY, JSON.stringify(reports)); } catch { /* */ } };
+  const access = [{ email: "voce@exemplo.com", is_admin: true, created_at: new Date().toISOString() },
+    { email: "colider@exemplo.com", is_admin: false, created_at: new Date().toISOString() }];
+
+  const inRange = (w, from, to, types, clan) =>
+    (!clan || w.clan_tag === clan) && (!types?.length || types.includes(w.war_type)) &&
+    (!from || new Date(w.start_time) >= new Date(from)) && (!to || new Date(w.start_time) < new Date(to));
+
+  return {
+    isDemo: true,
+    session: () => ({ email: "voce@exemplo.com" }),
+    handleRedirect: () => false,
+    sendLogin: async () => {},
+    verifyCode: async () => {},
+    logout: async () => {},
+    me: () => delay({ email: "voce@exemplo.com", member: true, admin: true }),
+
+    clans: () => delay(D.clans),
+    lastRun: () => delay({ finished_at: D.clans[0].updated_at, ok: true }),
+    players: ({ all = false, clan } = {}) => delay(D.players.filter((p) => (all || p.in_clan) && (!clan || p.clan_tag === clan)).sort((a, b) => b.th_level - a.th_level || b.exp_level - a.exp_level)),
+    player: (t) => delay(D.players.find((p) => p.tag === t) || null),
+    snapshots: (t) => delay(D.snapshots.get(t) || []),
+    wars: ({ from, to, types, clan, limit = 500 } = {}) => delay(D.wars.filter((w) => inRange(w, from, to, types, clan)).slice(0, limit)),
+    war: (id) => delay({ war: D.wars.find((w) => w.id === id) || null, members: D.members.filter((m) => m.war_id === id), attacks: D.attacks.filter((a) => a.war_id === id) }),
+    warStats: ({ from, to, types, clan }) => {
+      const ws = D.wars.filter((w) => inRange(w, from, to, types, clan) && ["inWar", "warEnded"].includes(w.state));
+      const ids = new Set(ws.map((w) => w.id));
+      return delay(playerStats(ws, D.members.filter((m) => ids.has(m.war_id)), D.attacks.filter((a) => ids.has(a.war_id)), D.players));
+    },
+    playerWarHistory: (t) => {
+      const wmap = new Map(D.wars.map((w) => [w.id, w]));
+      const wrap = (a) => ({ ...a, wars: wmap.get(a.war_id) });
+      return delay({
+        attacks: D.attacks.filter((a) => a.side === "clan" && a.attacker_tag === t).map(wrap),
+        defs: D.attacks.filter((a) => a.side === "opponent" && a.defender_tag === t).map(wrap),
+        parts: D.members.filter((m) => m.side === "clan" && m.player_tag === t).map(wrap),
+      });
+    },
+
+    reports: () => delay(reports.map(({ data, ...rest }) => rest)),
+    createReport: async (rep) => {
+      const row = { ...rep, id: crypto.randomUUID(), created_at: new Date().toISOString(), created_by_email: "voce@exemplo.com", revoked: false };
+      reports.unshift(row); saveReports();
+      return delay(row);
+    },
+    revokeReport: async (id) => { const x = reports.find((y) => y.id === id); if (x) x.revoked = true; saveReports(); return delay(null); },
+    publicReport: (slug) => delay(reports.find((x) => x.slug === slug && !x.revoked) || null),
+
+    access: () => delay(access),
+    addAccess: async (email, admin) => { access.push({ email, is_admin: !!admin, created_at: new Date().toISOString() }); return delay(null); },
+    removeAccess: async (email) => { const i = access.findIndex((a) => a.email === email); if (i >= 0) access.splice(i, 1); return delay(null); },
+    setAdmin: async (email, admin) => { const a = access.find((x) => x.email === email); if (a) a.is_admin = admin; return delay(null); },
+  };
+}

@@ -1,0 +1,373 @@
+-- =====================================================================
+-- QG do Clã — esquema do banco (Supabase / Postgres)
+-- Cole este arquivo inteiro no SQL Editor do Supabase e clique em Run.
+-- Pode rodar de novo sem problema (é idempotente).
+-- =====================================================================
+
+create extension if not exists pgcrypto;
+
+-- ---------------------------------------------------------------------
+-- Acesso: quem do core pode entrar no app
+-- ---------------------------------------------------------------------
+create table if not exists members_access (
+  email       text primary key,
+  is_admin    boolean not null default false,
+  created_at  timestamptz not null default now()
+);
+
+create or replace function is_member() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (
+    select 1 from members_access
+    where lower(email) = lower(coalesce(auth.jwt() ->> 'email', ''))
+  );
+$$;
+
+create or replace function is_admin() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (
+    select 1 from members_access
+    where lower(email) = lower(coalesce(auth.jwt() ->> 'email', ''))
+      and is_admin
+  );
+$$;
+
+-- ---------------------------------------------------------------------
+-- Clã
+-- ---------------------------------------------------------------------
+create table if not exists clan (
+  tag                 text primary key,
+  name                text,
+  description         text,
+  badge_url           text,
+  clan_level          int,
+  members             int,
+  war_league          text,
+  capital_league      text,
+  war_wins            int,
+  war_losses          int,
+  war_ties            int,
+  war_win_streak      int,
+  is_war_log_public   boolean,
+  clan_points         int,
+  updated_at          timestamptz not null default now()
+);
+
+-- ---------------------------------------------------------------------
+-- Jogadores (estado atual) + fotos diárias para evolução
+-- ---------------------------------------------------------------------
+create table if not exists players (
+  tag                   text primary key,
+  name                  text,
+  role                  text,
+  th_level              int,
+  th_weapon             int,
+  exp_level             int,
+  trophies              int,
+  best_trophies         int,
+  war_stars             int,
+  attack_wins           int,
+  defense_wins          int,
+  donations             int,
+  donations_received    int,
+  league_name           text,
+  league_icon           text,
+  builder_hall          int,
+  capital_contributions bigint,
+  war_preference        text,
+  heroes                jsonb not null default '[]',
+  troops                jsonb not null default '[]',
+  spells                jsonb not null default '[]',
+  equipment             jsonb not null default '[]',
+  in_clan               boolean not null default true,
+  first_seen            timestamptz not null default now(),
+  left_at               timestamptz,
+  updated_at            timestamptz not null default now()
+);
+
+-- colunas adicionadas depois (rodar o arquivo de novo atualiza bancos já criados)
+alter table players add column if not exists clan_tag       text;
+alter table players add column if not exists clan_name      text;
+alter table players add column if not exists builder_heroes jsonb not null default '[]';
+alter table players add column if not exists builder_troops jsonb not null default '[]';
+alter table players add column if not exists builder_trophies int;
+create index if not exists players_clan_idx on players (clan_tag);
+alter table clan    add column if not exists position int;   -- 0 = principal, 1 = secundário
+
+create table if not exists player_snapshots (
+  player_tag      text not null references players(tag) on delete cascade,
+  snap_date       date not null,
+  th_level        int,
+  exp_level       int,
+  trophies        int,
+  war_stars       int,
+  heroes_total    int,
+  troops_total    int,
+  spells_total    int,
+  donations       int,
+  primary key (player_tag, snap_date)
+);
+
+-- ---------------------------------------------------------------------
+-- Guerras (normal, amistosa, CWL)
+-- ---------------------------------------------------------------------
+create table if not exists wars (
+  id                    text primary key,
+  war_type              text not null check (war_type in ('normal','friendly','cwl')),
+  type_confirmed        boolean not null default false,
+  state                 text,
+  team_size             int,
+  attacks_per_member    int,
+  preparation_start     timestamptz,
+  start_time            timestamptz,
+  end_time              timestamptz,
+  clan_tag              text,
+  clan_name             text,
+  clan_stars            int,
+  clan_destruction      numeric(6,2),
+  clan_attacks          int,
+  opponent_tag          text,
+  opponent_name         text,
+  opponent_badge        text,
+  opponent_stars        int,
+  opponent_destruction  numeric(6,2),
+  opponent_attacks      int,
+  result                text,
+  cwl_season            text,
+  cwl_round             int,
+  battle_modifier       text,
+  updated_at            timestamptz not null default now()
+);
+create index if not exists wars_start_idx on wars (start_time desc);
+
+create table if not exists war_members (
+  war_id        text not null references wars(id) on delete cascade,
+  player_tag    text not null,
+  side          text not null check (side in ('clan','opponent')),
+  name          text,
+  th_level      int,
+  map_position  int,
+  attacks_used  int not null default 0,
+  primary key (war_id, player_tag)
+);
+
+create table if not exists war_attacks (
+  war_id         text not null references wars(id) on delete cascade,
+  attack_order   int  not null,
+  side           text not null check (side in ('clan','opponent')),
+  attacker_tag   text not null,
+  defender_tag   text not null,
+  attacker_th    int,
+  defender_th    int,
+  attacker_pos   int,
+  defender_pos   int,
+  stars          int,
+  destruction    numeric(6,2),
+  duration       int,               -- segundos
+  primary key (war_id, attack_order, attacker_tag)
+);
+create index if not exists war_attacks_attacker_idx on war_attacks (attacker_tag);
+
+-- ---------------------------------------------------------------------
+-- Relatórios publicados (foto dos dados num momento)
+-- ---------------------------------------------------------------------
+create table if not exists reports (
+  id               uuid primary key default gen_random_uuid(),
+  slug             text unique not null,
+  title            text not null,
+  subtitle         text,
+  params           jsonb not null default '{}',
+  data             jsonb not null default '{}',
+  created_by_email text,
+  created_at       timestamptz not null default now(),
+  revoked          boolean not null default false
+);
+
+-- ---------------------------------------------------------------------
+-- Registro das execuções do coletor ("última atualização")
+-- ---------------------------------------------------------------------
+create table if not exists collector_runs (
+  id           bigserial primary key,
+  started_at   timestamptz not null default now(),
+  finished_at  timestamptz,
+  ok           boolean,
+  mode         text,
+  message      text
+);
+
+-- =====================================================================
+-- Segurança (RLS): só quem está em members_access lê os dados.
+-- O coletor grava pela conexão direta do Postgres, que ignora RLS.
+-- =====================================================================
+alter table members_access   enable row level security;
+alter table clan             enable row level security;
+alter table players          enable row level security;
+alter table player_snapshots enable row level security;
+alter table wars             enable row level security;
+alter table war_members      enable row level security;
+alter table war_attacks      enable row level security;
+alter table reports          enable row level security;
+alter table collector_runs   enable row level security;
+
+do $$
+declare t text;
+begin
+  foreach t in array array['clan','players','player_snapshots','wars','war_members','war_attacks','collector_runs']
+  loop
+    execute format('drop policy if exists "core le" on %I', t);
+    execute format('create policy "core le" on %I for select to authenticated using (is_member())', t);
+  end loop;
+end $$;
+
+drop policy if exists "ve proprio ou admin" on members_access;
+create policy "ve proprio ou admin" on members_access for select to authenticated
+  using (is_admin() or lower(email) = lower(auth.jwt() ->> 'email'));
+drop policy if exists "admin adiciona" on members_access;
+create policy "admin adiciona" on members_access for insert to authenticated with check (is_admin());
+drop policy if exists "admin altera" on members_access;
+create policy "admin altera" on members_access for update to authenticated using (is_admin());
+drop policy if exists "admin remove" on members_access;
+create policy "admin remove" on members_access for delete to authenticated using (is_admin());
+
+drop policy if exists "core le relatorios" on reports;
+create policy "core le relatorios" on reports for select to authenticated using (is_member());
+drop policy if exists "core cria relatorios" on reports;
+create policy "core cria relatorios" on reports for insert to authenticated with check (is_member());
+drop policy if exists "core revoga relatorios" on reports;
+create policy "core revoga relatorios" on reports for update to authenticated using (is_member());
+
+-- Leitura pública de UM relatório pelo link (sem listar os outros)
+create or replace function get_public_report(p_slug text)
+returns table (slug text, title text, subtitle text, params jsonb, data jsonb, created_at timestamptz)
+language sql stable security definer set search_path = public as $$
+  select r.slug, r.title, r.subtitle, r.params, r.data, r.created_at
+  from reports r
+  where r.slug = p_slug and not r.revoked;
+$$;
+grant execute on function get_public_report(text) to anon, authenticated;
+
+-- =====================================================================
+-- Estatísticas de guerra por jogador
+--   p_types: array com 'normal', 'friendly', 'cwl'
+--   p_clan : tag do clã, ou null para todos
+--   Período considerado pela data de início da batalha.
+-- =====================================================================
+drop function if exists war_player_stats(timestamptz, timestamptz, text[]);
+drop function if exists war_player_stats(timestamptz, timestamptz, text[], text);
+create or replace function war_player_stats(
+  p_from  timestamptz default now() - interval '30 days',
+  p_to    timestamptz default now(),
+  p_types text[]      default array['normal','friendly','cwl'],
+  p_clan  text        default null           -- null = todos os clãs
+)
+returns table (
+  player_tag          text,
+  name                text,
+  th_level            int,
+  in_clan             boolean,
+  clan_name           text,
+  wars                int,
+  attacks_available   int,
+  attacks_used        int,
+  missed              int,
+  stars               int,
+  avg_stars           numeric,
+  avg_destruction     numeric,
+  avg_duration        numeric,
+  triples             int,
+  triple_rate         numeric,
+  zero_stars          int,
+  attacks_up          int,
+  attacks_same        int,
+  attacks_down        int,
+  avg_stars_same_th   numeric,
+  defenses            int,
+  avg_stars_conceded  numeric
+)
+language sql stable security invoker set search_path = public as $$
+  with w as (
+    select * from wars
+    where war_type = any(p_types)
+      and (p_clan is null or clan_tag = p_clan)
+      and start_time >= p_from and start_time < p_to
+      and state in ('inWar','warEnded')
+  ),
+  part as (                             -- participação do nosso lado
+    select wm.player_tag,
+           count(*)                                                    as wars,
+           sum(w.attacks_per_member)                                      as available,
+           sum(case when w.state = 'warEnded'
+                    then greatest(w.attacks_per_member - wm.attacks_used, 0) else 0 end) as missed
+    from war_members wm join w on w.id = wm.war_id
+    where wm.side = 'clan'
+    group by wm.player_tag
+  ),
+  atk as (
+    select a.attacker_tag as player_tag,
+           count(*)                                           as used,
+           sum(a.stars)                                       as stars,
+           avg(a.stars)                                       as avg_stars,
+           avg(a.destruction)                                 as avg_destr,
+           avg(nullif(a.duration, 0))                         as avg_dur,
+           count(*) filter (where a.stars = 3)                as triples,
+           count(*) filter (where a.stars = 0)                as zeros,
+           count(*) filter (where a.defender_th > a.attacker_th) as up,
+           count(*) filter (where a.defender_th = a.attacker_th) as same,
+           count(*) filter (where a.defender_th < a.attacker_th) as down,
+           avg(a.stars) filter (where a.defender_th = a.attacker_th) as avg_same
+    from war_attacks a join w on w.id = a.war_id
+    where a.side = 'clan'
+    group by a.attacker_tag
+  ),
+  def as (
+    select a.defender_tag as player_tag,
+           count(*) as defenses,
+           avg(a.stars) as conceded
+    from war_attacks a join w on w.id = a.war_id
+    where a.side = 'opponent'
+    group by a.defender_tag
+  )
+  select p.player_tag,
+         coalesce(pl.name, wm_last.name),
+         coalesce(pl.th_level, wm_last.th_level),
+         coalesce(pl.in_clan, false),
+         pl.clan_name,
+         p.wars::int,
+         p.available::int,
+         coalesce(atk.used, 0)::int,
+         p.missed::int,
+         coalesce(atk.stars, 0)::int,
+         round(atk.avg_stars, 2),
+         round(atk.avg_destr, 1),
+         round(atk.avg_dur, 0),
+         coalesce(atk.triples, 0)::int,
+         round(case when atk.used > 0 then atk.triples::numeric / atk.used * 100 end, 1),
+         coalesce(atk.zeros, 0)::int,
+         coalesce(atk.up, 0)::int,
+         coalesce(atk.same, 0)::int,
+         coalesce(atk.down, 0)::int,
+         round(atk.avg_same, 2),
+         coalesce(def.defenses, 0)::int,
+         round(def.conceded, 2)
+  from part p
+  left join atk on atk.player_tag = p.player_tag
+  left join def on def.player_tag = p.player_tag
+  left join players pl on pl.tag = p.player_tag
+  left join lateral (
+    select wm.name, wm.th_level from war_members wm
+    join w on w.id = wm.war_id
+    where wm.player_tag = p.player_tag
+    order by w.start_time desc limit 1
+  ) wm_last on true
+  order by atk.avg_stars desc nulls last, atk.avg_destr desc nulls last;
+$$;
+
+grant execute on function war_player_stats(timestamptz, timestamptz, text[], text) to authenticated;
+grant execute on function is_member() to authenticated;
+grant execute on function is_admin()  to authenticated;
+
+-- =====================================================================
+-- PRIMEIRO ADMIN — troque pelo seu e-mail e rode esta linha.
+-- =====================================================================
+-- insert into members_access (email, is_admin) values ('seu-email@gmail.com', true)
+--   on conflict (email) do update set is_admin = true;

@@ -1,0 +1,561 @@
+"""
+QG do Clã — coletor de dados do Clash of Clans.
+
+Roda de hora em hora (GitHub Actions). A cada execução:
+  * guerra atual (normal ou amistosa), CWL e registro de guerras
+  * jogadores, níveis e foto diária — só se a última coleta completa
+    tiver mais de FULL_EVERY_HOURS horas (padrão 20)
+
+Variáveis de ambiente:
+  CLAN_TAGS           tags dos clãs separadas por vírgula, ex: #2PP0JCQ8L,#9QLYV2R0
+                      (o primeiro é o principal; CLAN_TAG sozinho também funciona)
+  DATABASE_URL        string de conexão do Supabase (pooler, porta 6543 ou 5432)
+  Para acessar a API, UMA destas opções:
+    COC_EMAIL + COC_PASSWORD   conta do developer.clashofclans.com
+                                (cria/renova a chave para o IP atual sozinho)
+    COC_API_TOKEN              chave fixa (só funciona se o IP não mudar)
+  Opcionais:
+    COC_API_BASE        padrão https://api.clashofclans.com/v1
+                        (proxy RoyaleAPI: https://cocproxy.royaleapi.dev/v1)
+    FULL_EVERY_HOURS    padrão 20
+    FORCE_FULL=1        força a coleta completa de jogadores
+"""
+
+from __future__ import annotations
+
+import base64
+import json
+import os
+import sys
+import time
+from datetime import datetime, timedelta, timezone
+from urllib.parse import quote
+
+import requests
+
+UTC = timezone.utc
+DEV_SITE = "https://developer.clashofclans.com"
+KEY_NAME = "qg-do-cla-coletor"
+UA = {"User-Agent": "qg-do-cla-coletor/1.0"}
+
+
+def log(msg: str) -> None:
+    print(f"[{datetime.now(UTC):%H:%M:%S}] {msg}", flush=True)
+
+
+# ---------------------------------------------------------------------------
+# Utilidades
+# ---------------------------------------------------------------------------
+
+def enc(tag: str) -> str:
+    tag = tag.strip().upper()
+    if not tag.startswith("#"):
+        tag = "#" + tag
+    return quote(tag, safe="")
+
+
+def norm_tag(tag: str) -> str:
+    tag = tag.strip().upper().replace("O", "0")
+    return tag if tag.startswith("#") else "#" + tag
+
+
+def parse_time(s: str | None) -> datetime | None:
+    if not s:
+        return None
+    for fmt in ("%Y%m%dT%H%M%S.%fZ", "%Y%m%dT%H%M%SZ"):
+        try:
+            return datetime.strptime(s, fmt).replace(tzinfo=UTC)
+        except ValueError:
+            pass
+    return None
+
+
+def icon(obj: dict | None, size: str = "medium") -> str | None:
+    if not obj:
+        return None
+    urls = obj.get("badgeUrls") or obj.get("iconUrls") or {}
+    return urls.get(size) or urls.get("small") or urls.get("large")
+
+
+def result_of(our_stars, our_destr, opp_stars, opp_destr, state) -> str | None:
+    if state != "warEnded":
+        return None
+    if our_stars != opp_stars:
+        return "win" if our_stars > opp_stars else "lose"
+    if round(our_destr or 0, 2) != round(opp_destr or 0, 2):
+        return "win" if (our_destr or 0) > (opp_destr or 0) else "lose"
+    return "tie"
+
+
+# ---------------------------------------------------------------------------
+# Chave da API — criada para o IP atual a cada execução
+# ---------------------------------------------------------------------------
+
+def public_ip() -> str | None:
+    for url in ("https://api.ipify.org", "https://ifconfig.me/ip", "https://checkip.amazonaws.com"):
+        try:
+            r = requests.get(url, timeout=10, headers=UA)
+            if r.ok and r.text.strip():
+                return r.text.strip()
+        except requests.RequestException:
+            continue
+    return None
+
+
+def ip_from_dev_token(token: str | None) -> str | None:
+    """O token de login do site de dev traz o IP de origem dentro do JWT."""
+    if not token:
+        return None
+    try:
+        payload = token.split(".")[1]
+        payload += "=" * (-len(payload) % 4)
+        data = json.loads(base64.urlsafe_b64decode(payload))
+        for lim in data.get("limits", []):
+            cidrs = lim.get("cidrs") or []
+            if cidrs:
+                return cidrs[0].split("/")[0]
+    except Exception:
+        return None
+    return None
+
+
+def get_api_token() -> str:
+    direct = os.getenv("COC_API_TOKEN")
+    email, password = os.getenv("COC_EMAIL"), os.getenv("COC_PASSWORD")
+    if not (email and password):
+        if direct:
+            return direct
+        sys.exit("Defina COC_EMAIL e COC_PASSWORD (ou COC_API_TOKEN).")
+
+    s = requests.Session()
+    s.headers.update(UA)
+    r = s.post(f"{DEV_SITE}/api/login", json={"email": email, "password": password}, timeout=20)
+    if r.status_code != 200:
+        sys.exit(f"Falha no login do developer.clashofclans.com ({r.status_code}). Confira e-mail e senha.")
+
+    ip = public_ip() or ip_from_dev_token(r.json().get("temporaryAPIToken"))
+    if not ip:
+        sys.exit("Não consegui descobrir o IP público desta máquina.")
+    log(f"IP desta execução: {ip}")
+
+    keys = s.post(f"{DEV_SITE}/api/apikey/list", json={}, timeout=20).json().get("keys", [])
+
+    for k in keys:
+        if k.get("name") == KEY_NAME and ip in (k.get("cidrRanges") or []):
+            log("Reaproveitando chave já existente para este IP.")
+            return k["key"]
+
+    # Remove chaves antigas do coletor (IPs de execuções anteriores)
+    ours = [k for k in keys if k.get("name") == KEY_NAME]
+    for k in ours:
+        s.post(f"{DEV_SITE}/api/apikey/revoke", json={"id": k["id"]}, timeout=20)
+    remaining = len(keys) - len(ours)
+    if remaining >= 10:
+        sys.exit("A conta de dev já tem 10 chaves de outros usos. Apague alguma no site para o coletor poder criar a dele.")
+
+    r = s.post(
+        f"{DEV_SITE}/api/apikey/create",
+        json={
+            "name": KEY_NAME,
+            "description": f"Criada automaticamente em {datetime.now(UTC):%Y-%m-%d %H:%M} UTC",
+            "cidrRanges": [ip],
+            "scopes": ["clash"],
+        },
+        timeout=20,
+    )
+    data = r.json()
+    if r.status_code != 200 or "key" not in data:
+        sys.exit(f"Não consegui criar a chave da API: {data}")
+    log("Chave da API criada para este IP.")
+    return data["key"]["key"]
+
+
+# ---------------------------------------------------------------------------
+# Cliente da API
+# ---------------------------------------------------------------------------
+
+class CocApi:
+    def __init__(self, token: str, base: str):
+        self.base = base.rstrip("/")
+        self.s = requests.Session()
+        self.s.headers.update({"Authorization": f"Bearer {token}", "Accept": "application/json", **UA})
+
+    def get(self, path: str) -> tuple[int, dict]:
+        for attempt in range(4):
+            r = self.s.get(f"{self.base}{path}", timeout=25)
+            if r.status_code == 429 or r.status_code >= 500:
+                time.sleep(2 ** attempt)
+                continue
+            try:
+                return r.status_code, r.json()
+            except ValueError:
+                return r.status_code, {}
+        return r.status_code, {}
+
+
+# ---------------------------------------------------------------------------
+# Banco
+# ---------------------------------------------------------------------------
+
+def connect():
+    import psycopg
+
+    url = os.getenv("DATABASE_URL")
+    if not url:
+        sys.exit("Defina DATABASE_URL.")
+    # prepare_threshold=None: necessário com o pooler do Supabase (modo transaction)
+    return psycopg.connect(url, autocommit=False, prepare_threshold=None)
+
+
+# ---------------------------------------------------------------------------
+# Guerras
+# ---------------------------------------------------------------------------
+
+def classify(war: dict) -> tuple[str, bool]:
+    """Retorna (tipo, confirmado). A API não diz diretamente se é amistosa."""
+    wt = str(war.get("warType") or "").lower()
+    if "friend" in wt:
+        return "friendly", True
+    if wt in ("random", "regular", "normal"):
+        return "normal", True
+    if wt == "cwl":
+        return "cwl", True
+
+    if (war.get("attacksPerMember") or 2) == 1:
+        return "friendly", True  # guerra normal é sempre 2 ataques
+    prep, start, end = (parse_time(war.get(k)) for k in ("preparationStartTime", "startTime", "endTime"))
+    if prep and start and end:
+        prep_h = (start - prep).total_seconds() / 3600
+        battle_h = (end - start).total_seconds() / 3600
+        if abs(prep_h - 23) > 0.1 or abs(battle_h - 24) > 0.1:
+            return "friendly", True  # amistosa com tempos personalizados
+    return "normal", False  # provável normal — confirmado depois pelo registro de guerras
+
+
+def war_rows(war_id: str, war: dict, our_tag: str, war_type: str, confirmed: bool,
+             cwl_season: str | None = None, cwl_round: int | None = None):
+    """Monta as linhas de wars, war_members e war_attacks com o NOSSO clã sempre como 'clan'."""
+    a, b = war.get("clan", {}), war.get("opponent", {})
+    ours, opp = (a, b) if norm_tag(a.get("tag", "")) == our_tag else (b, a)
+    state = war.get("state")
+    apm = war.get("attacksPerMember") or (1 if war_type == "cwl" else 2)
+
+    th = {m["tag"]: m.get("townhallLevel") for side in (ours, opp) for m in side.get("members", [])}
+    pos = {m["tag"]: m.get("mapPosition") for side in (ours, opp) for m in side.get("members", [])}
+
+    w = {
+        "id": war_id,
+        "war_type": war_type,
+        "type_confirmed": confirmed,
+        "state": state,
+        "team_size": war.get("teamSize"),
+        "attacks_per_member": apm,
+        "preparation_start": parse_time(war.get("preparationStartTime")),
+        "start_time": parse_time(war.get("startTime")),
+        "end_time": parse_time(war.get("endTime")),
+        "clan_tag": ours.get("tag"),
+        "clan_name": ours.get("name"),
+        "clan_stars": ours.get("stars"),
+        "clan_destruction": ours.get("destructionPercentage"),
+        "clan_attacks": ours.get("attacks"),
+        "opponent_tag": opp.get("tag"),
+        "opponent_name": opp.get("name"),
+        "opponent_badge": icon(opp),
+        "opponent_stars": opp.get("stars"),
+        "opponent_destruction": opp.get("destructionPercentage"),
+        "opponent_attacks": opp.get("attacks"),
+        "result": result_of(ours.get("stars"), ours.get("destructionPercentage"),
+                            opp.get("stars"), opp.get("destructionPercentage"), state),
+        "cwl_season": cwl_season,
+        "cwl_round": cwl_round,
+        "battle_modifier": war.get("battleModifier"),
+    }
+
+    members, attacks = [], []
+    for side_name, side in (("clan", ours), ("opponent", opp)):
+        for m in side.get("members", []):
+            atks = m.get("attacks") or []
+            members.append({
+                "war_id": war_id, "player_tag": m["tag"], "side": side_name, "name": m.get("name"),
+                "th_level": m.get("townhallLevel"), "map_position": m.get("mapPosition"),
+                "attacks_used": len(atks),
+            })
+            for at in atks:
+                attacks.append({
+                    "war_id": war_id, "attack_order": at.get("order") or 0, "side": side_name,
+                    "attacker_tag": at["attackerTag"], "defender_tag": at["defenderTag"],
+                    "attacker_th": th.get(at["attackerTag"]), "defender_th": th.get(at["defenderTag"]),
+                    "attacker_pos": pos.get(at["attackerTag"]), "defender_pos": pos.get(at["defenderTag"]),
+                    "stars": at.get("stars"), "destruction": at.get("destructionPercentage"),
+                    "duration": at.get("duration"),
+                })
+    return w, members, attacks
+
+
+def save_war(cur, w: dict, members: list[dict], attacks: list[dict]) -> None:
+    cols = list(w.keys())
+    updates = ", ".join(f"{c} = excluded.{c}" for c in cols if c not in ("id",))
+    # Não rebaixa um tipo já confirmado pelo registro de guerras
+    updates = updates.replace(
+        "war_type = excluded.war_type",
+        "war_type = case when wars.type_confirmed and not excluded.type_confirmed then wars.war_type else excluded.war_type end",
+    ).replace(
+        "type_confirmed = excluded.type_confirmed",
+        "type_confirmed = wars.type_confirmed or excluded.type_confirmed",
+    )
+    cur.execute(
+        f"insert into wars ({', '.join(cols)}, updated_at) values ({', '.join(['%s'] * len(cols))}, now()) "
+        f"on conflict (id) do update set {updates}, updated_at = now()",
+        [w[c] for c in cols],
+    )
+    if members:
+        cur.executemany(
+            "insert into war_members (war_id, player_tag, side, name, th_level, map_position, attacks_used) "
+            "values (%(war_id)s, %(player_tag)s, %(side)s, %(name)s, %(th_level)s, %(map_position)s, %(attacks_used)s) "
+            "on conflict (war_id, player_tag) do update set name = excluded.name, th_level = excluded.th_level, "
+            "map_position = excluded.map_position, attacks_used = excluded.attacks_used, side = excluded.side",
+            members,
+        )
+    if attacks:
+        cur.executemany(
+            "insert into war_attacks (war_id, attack_order, side, attacker_tag, defender_tag, attacker_th, defender_th, "
+            "attacker_pos, defender_pos, stars, destruction, duration) values (%(war_id)s, %(attack_order)s, %(side)s, "
+            "%(attacker_tag)s, %(defender_tag)s, %(attacker_th)s, %(defender_th)s, %(attacker_pos)s, %(defender_pos)s, "
+            "%(stars)s, %(destruction)s, %(duration)s) on conflict (war_id, attack_order, attacker_tag) do update set "
+            "stars = excluded.stars, destruction = excluded.destruction, duration = excluded.duration, "
+            "defender_tag = excluded.defender_tag",
+            attacks,
+        )
+
+
+def collect_current_war(api: CocApi, cur, clan_tag: str) -> str:
+    code, war = api.get(f"/clans/{enc(clan_tag)}/currentwar")
+    if code == 403:
+        return "registro de guerras privado (deixe público no jogo)"
+    if code != 200:
+        return f"guerra atual: erro {code} {war.get('reason', '')}"
+    state = war.get("state")
+    if state in (None, "notInWar") or not war.get("preparationStartTime"):
+        return "sem guerra no momento"
+    sides = {norm_tag(war.get("clan", {}).get("tag", "")), norm_tag(war.get("opponent", {}).get("tag", ""))}
+    if clan_tag not in sides:
+        return "guerra atual não pertence ao clã (ignorada)"
+    if norm_tag(war.get("clan", {}).get("tag", "")) != clan_tag:
+        war = {**war, "clan": war.get("opponent", {}), "opponent": war.get("clan", {})}
+    opp_tag = war.get("opponent", {}).get("tag") or "?"
+    war_id = f"{clan_tag}|{opp_tag}|{war['preparationStartTime']}"
+    wtype, confirmed = classify(war)
+    w, m, a = war_rows(war_id, war, clan_tag, wtype, confirmed)
+    save_war(cur, w, m, a)
+    return f"guerra {wtype} vs {w['opponent_name']} ({state}): {len(a)} ataques salvos"
+
+
+def collect_cwl(api: CocApi, cur, clan_tag: str) -> str:
+    code, group = api.get(f"/clans/{enc(clan_tag)}/currentwar/leaguegroup")
+    if code != 200 or not group.get("rounds"):
+        return "sem CWL ativa"
+    season = group.get("season")
+    cur.execute("select id from wars where war_type = 'cwl' and cwl_season = %s and state = 'warEnded'", (season,))
+    done = {r[0] for r in cur.fetchall()}
+    saved = 0
+    for i, rnd in enumerate(group["rounds"], start=1):
+        for wt in rnd.get("warTags", []):
+            if not wt or wt == "#0" or wt in done:
+                continue
+            c, war = api.get(f"/clanwarleagues/wars/{enc(wt)}")
+            if c != 200:
+                continue
+            tags = {norm_tag(war.get("clan", {}).get("tag", "")), norm_tag(war.get("opponent", {}).get("tag", ""))}
+            if clan_tag not in tags:
+                continue
+            w, m, a = war_rows(wt, war, clan_tag, "cwl", True, season, i)
+            save_war(cur, w, m, a)
+            saved += 1
+            break  # cada rodada tem só uma guerra do nosso clã
+    return f"CWL {season}: {saved} guerra(s) atualizada(s)"
+
+
+def reconcile_warlog(api: CocApi, cur, clan_tag: str) -> str:
+    """Confirma se guerras 'provavelmente normais' entraram no registro (normal) ou não (amistosa)."""
+    code, data = api.get(f"/clans/{enc(clan_tag)}/warlog?limit=30")
+    if code != 200:
+        return "registro de guerras indisponível"
+    items = data.get("items", [])
+    log_keys = {(it.get("opponent", {}).get("tag"), parse_time(it.get("endTime"))) for it in items}
+    latest = max((parse_time(it.get("endTime")) for it in items if it.get("endTime")), default=None)
+
+    cur.execute("select id, opponent_tag, end_time from wars where war_type <> 'cwl' and not type_confirmed and state = 'warEnded'")
+    changed = 0
+    for wid, opp, end in cur.fetchall():
+        if (opp, end) in log_keys:
+            cur.execute("update wars set war_type = 'normal', type_confirmed = true where id = %s", (wid,))
+            changed += 1
+        elif latest and end and end <= latest:
+            cur.execute("update wars set war_type = 'friendly', type_confirmed = true where id = %s", (wid,))
+            changed += 1
+    return f"registro de guerras: {changed} tipo(s) confirmado(s)"
+
+
+# ---------------------------------------------------------------------------
+# Clã e jogadores
+# ---------------------------------------------------------------------------
+
+def collect_clan(api: CocApi, cur, clan_tag: str, position: int = 0) -> dict:
+    code, c = api.get(f"/clans/{enc(clan_tag)}")
+    if code != 200:
+        sys.exit(f"Não consegui ler o clã {clan_tag}: {code} {c}")
+    cur.execute(
+        """insert into clan (tag, name, description, badge_url, clan_level, members, war_league, capital_league,
+             war_wins, war_losses, war_ties, war_win_streak, is_war_log_public, clan_points, updated_at)
+           values (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s, now())
+           on conflict (tag) do update set name=excluded.name, description=excluded.description,
+             badge_url=excluded.badge_url, clan_level=excluded.clan_level, members=excluded.members,
+             war_league=excluded.war_league, capital_league=excluded.capital_league, war_wins=excluded.war_wins,
+             war_losses=excluded.war_losses, war_ties=excluded.war_ties, war_win_streak=excluded.war_win_streak,
+             is_war_log_public=excluded.is_war_log_public, clan_points=excluded.clan_points, updated_at=now()""",
+        (c.get("tag"), c.get("name"), c.get("description"), icon(c, "large"), c.get("clanLevel"),
+         c.get("members"), (c.get("warLeague") or {}).get("name"), (c.get("capitalLeague") or {}).get("name"),
+         c.get("warWins"), c.get("warLosses"), c.get("warTies"), c.get("warWinStreak"),
+         c.get("isWarLogPublic"), c.get("clanPoints")),
+    )
+    cur.execute("update clan set position = %s where tag = %s", (position, c.get("tag")))
+    return c
+
+
+def home(items: list | None, village: str = "home") -> list[dict]:
+    return [
+        {"name": i.get("name"), "level": i.get("level"), "max": i.get("maxLevel")}
+        for i in (items or []) if i.get("village", "home") == village
+    ]
+
+
+def collect_players(api: CocApi, cur, clan: dict) -> list[str]:
+    members = clan.get("memberList") or []
+    if not members:
+        code, data = api.get(f"/clans/{enc(clan['tag'])}/members")
+        members = data.get("items", []) if code == 200 else []
+    today = datetime.now(UTC).date()
+    tags = []
+    for m in members:
+        code, p = api.get(f"/players/{enc(m['tag'])}")
+        if code != 200:
+            continue
+        tags.append(p["tag"])
+        heroes, troops, spells = home(p.get("heroes")), home(p.get("troops")), home(p.get("spells"))
+        equip = [{"name": e.get("name"), "level": e.get("level"), "max": e.get("maxLevel")}
+                 for e in p.get("heroEquipment") or [] if e.get("village", "home") == "home"]
+        league = p.get("leagueTier") or p.get("league") or {}
+        bh, bt = home(p.get("heroes"), "builderBase"), home(p.get("troops"), "builderBase")
+        cur.execute(
+            """insert into players (tag, name, role, th_level, th_weapon, exp_level, trophies, best_trophies, war_stars,
+                 attack_wins, defense_wins, donations, donations_received, league_name, league_icon, builder_hall,
+                 capital_contributions, war_preference, heroes, troops, spells, equipment,
+                 clan_tag, clan_name, builder_heroes, builder_troops, builder_trophies, in_clan, left_at, updated_at)
+               values (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s, true, null, now())
+               on conflict (tag) do update set name=excluded.name, role=excluded.role, th_level=excluded.th_level,
+                 th_weapon=excluded.th_weapon, exp_level=excluded.exp_level, trophies=excluded.trophies,
+                 best_trophies=excluded.best_trophies, war_stars=excluded.war_stars, attack_wins=excluded.attack_wins,
+                 defense_wins=excluded.defense_wins, donations=excluded.donations,
+                 donations_received=excluded.donations_received, league_name=excluded.league_name,
+                 league_icon=excluded.league_icon, builder_hall=excluded.builder_hall,
+                 capital_contributions=excluded.capital_contributions, war_preference=excluded.war_preference,
+                 heroes=excluded.heroes, troops=excluded.troops, spells=excluded.spells, equipment=excluded.equipment,
+                 clan_tag=excluded.clan_tag, clan_name=excluded.clan_name, builder_heroes=excluded.builder_heroes,
+                 builder_troops=excluded.builder_troops, builder_trophies=excluded.builder_trophies, in_clan=true, left_at=null, updated_at=now()""",
+            (p["tag"], p.get("name"), p.get("role") or m.get("role"), p.get("townHallLevel"),
+             p.get("townHallWeaponLevel"), p.get("expLevel"), p.get("trophies"), p.get("bestTrophies"),
+             p.get("warStars"), p.get("attackWins"), p.get("defenseWins"), p.get("donations"),
+             p.get("donationsReceived"), league.get("name"), icon(league, "small"), p.get("builderHallLevel"),
+             p.get("clanCapitalContributions"), p.get("warPreference"),
+             json.dumps(heroes), json.dumps(troops), json.dumps(spells), json.dumps(equip),
+             clan["tag"], clan.get("name"), json.dumps(bh), json.dumps(bt), p.get("builderBaseTrophies")),
+        )
+        cur.execute(
+            """insert into player_snapshots (player_tag, snap_date, th_level, exp_level, trophies, war_stars,
+                 heroes_total, troops_total, spells_total, donations)
+               values (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+               on conflict (player_tag, snap_date) do update set th_level=excluded.th_level,
+                 exp_level=excluded.exp_level, trophies=excluded.trophies, war_stars=excluded.war_stars,
+                 heroes_total=excluded.heroes_total, troops_total=excluded.troops_total,
+                 spells_total=excluded.spells_total, donations=excluded.donations""",
+            (p["tag"], today, p.get("townHallLevel"), p.get("expLevel"), p.get("trophies"), p.get("warStars"),
+             sum(h["level"] or 0 for h in heroes), sum(t["level"] or 0 for t in troops),
+             sum(s["level"] or 0 for s in spells), p.get("donations")),
+        )
+        time.sleep(0.05)
+    return tags
+
+
+def needs_full(cur) -> bool:
+    if os.getenv("FORCE_FULL") == "1":
+        return True
+    hours = float(os.getenv("FULL_EVERY_HOURS", "20"))
+    cur.execute("select max(finished_at) from collector_runs where ok and mode = 'full'")
+    last = cur.fetchone()[0]
+    return last is None or datetime.now(UTC) - last > timedelta(hours=hours)
+
+
+# ---------------------------------------------------------------------------
+
+def clan_tags() -> list[str]:
+    raw = os.getenv("CLAN_TAGS") or ",".join(filter(None, [os.getenv("CLAN_TAG"), os.getenv("CLAN_TAG_2")]))
+    tags = [norm_tag(t) for t in raw.replace(";", ",").split(",") if t.strip()]
+    if not tags:
+        sys.exit("Defina CLAN_TAGS (ex: #AAA,#BBB).")
+    return list(dict.fromkeys(tags))
+
+
+def main() -> None:
+    tags = clan_tags()
+    base = os.getenv("COC_API_BASE") or "https://api.clashofclans.com/v1"
+    api = CocApi(get_api_token(), base)
+    conn = connect()
+    with conn:
+        with conn.cursor() as cur:
+            full = needs_full(cur)
+            mode = "full" if full else "war"
+            cur.execute("insert into collector_runs (mode) values (%s) returning id", (mode,))
+            run_id = cur.fetchone()[0]
+        conn.commit()
+
+        msgs, all_members, players_ok = [], [], True
+        try:
+            with conn.cursor() as cur:
+                for pos, clan_tag in enumerate(tags):
+                    clan = collect_clan(api, cur, clan_tag, pos)
+                    msgs.append(f"[{clan.get('name')}]")
+                    conn.commit()
+                    for step in (collect_current_war, collect_cwl, reconcile_warlog):
+                        try:
+                            msgs.append(step(api, cur, clan_tag))
+                        except Exception as e:  # um passo falhar não derruba os outros
+                            conn.rollback()
+                            msgs.append(f"{step.__name__}: falhou ({e})")
+                        else:
+                            conn.commit()
+                    if full:
+                        got = collect_players(api, cur, clan)
+                        players_ok = players_ok and bool(got)
+                        all_members += got
+                        msgs.append(f"{len(got)} jogadores")
+                        conn.commit()
+                # quem não está em nenhum dos clãs acompanhados vira "fora do clã"
+                if full and players_ok and all_members:
+                    cur.execute("update players set in_clan = false, left_at = coalesce(left_at, now()) "
+                                "where in_clan and not (tag = any(%s))", (all_members,))
+                cur.execute("update collector_runs set finished_at = now(), ok = true, message = %s where id = %s",
+                            (" · ".join(msgs), run_id))
+            conn.commit()
+        except BaseException as e:
+            conn.rollback()
+            with conn.cursor() as cur:
+                cur.execute("update collector_runs set finished_at = now(), ok = false, message = %s where id = %s",
+                            (f"{e}", run_id))
+            conn.commit()
+            raise
+    for m in msgs:
+        log(m)
+
+
+if __name__ == "__main__":
+    main()
