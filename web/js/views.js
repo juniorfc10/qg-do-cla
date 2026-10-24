@@ -33,6 +33,7 @@ export function login(root, app, msg = "") {
           </form>`}
         ${info ? `<div class="muted" style="font-size:13px">${esc(info)}</div>` : ""}
       </div>
+      ${/QGdoClaApp/.test(navigator.userAgent) ? "" : `<a class="btn ghost" href="app/qg-do-cla.apk" style="justify-self:center">Baixar o app para Android</a>`}
     </div></div>`;
     const f = root.querySelector("#f");
     root.querySelector("#back")?.addEventListener("click", () => render("email", ""));

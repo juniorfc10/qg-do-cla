@@ -1,0 +1,6 @@
+{
+  "headers": [
+    { "source": "/.well-known/assetlinks.json", "headers": [{ "key": "Content-Type", "value": "application/json" }] },
+    { "source": "/app/(.*).apk", "headers": [{ "key": "Content-Type", "value": "application/vnd.android.package-archive" }, { "key": "Cache-Control", "value": "no-cache" }] }
+  ]
+}

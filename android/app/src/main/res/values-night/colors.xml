@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="fundo">#0E1015</color>
+    <color name="tinta">#F3F4F7</color>
+    <color name="tinta2">#C2C7D2</color>
+    <color name="acento">#A39CFF</color>
+    <color name="marca">#F3F4F7</color>
+    <color name="marca_texto">#14161C</color>
+</resources>

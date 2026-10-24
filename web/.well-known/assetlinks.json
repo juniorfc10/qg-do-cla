@@ -1,0 +1,8 @@
+[{
+  "relation": ["delegate_permission/common.handle_all_urls"],
+  "target": {
+    "namespace": "android_app",
+    "package_name": "br.qgdocla.app",
+    "sha256_cert_fingerprints": ["B5:26:21:E9:9D:E0:DA:5D:B2:B8:E3:E7:62:B2:B1:80:EB:62:D7:A9:EA:9E:38:C8:1E:82:4F:DF:72:00:CD:47"]
+  }
+}]

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">QG do Clã</string>
+    <string name="sem_conexao">Sem conexão</string>
+    <string name="sem_conexao_detalhe">Confira a internet do celular e tente de novo.</string>
+    <string name="tentar_de_novo">Tentar de novo</string>
+</resources>
