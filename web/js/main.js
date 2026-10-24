@@ -10,6 +10,7 @@ const NAV = [
   ["#/", "Visão geral", ICONS.home, /^#\/?$/],
   ["#/guerras", "Guerras", ICONS.war, /^#\/guerra/],
   ["#/jogadores", "Jogadores", ICONS.users, /^#\/jogador/],
+  ["#/bonus", "Bônus", ICONS.trophy, /^#\/bonus/],
   ["#/relatorios", "Relatórios", ICONS.doc, /^#\/relatorios/],
   ["#/acesso", "Acesso", ICONS.key, /^#\/acesso/],
 ];
@@ -27,33 +28,54 @@ const ROUTES = [
   [/^#\/guerra\/(.+)$/, V.warDetail],
   [/^#\/jogadores$/, V.players],
   [/^#\/jogador\/(.+)$/, V.playerDetail],
+  [/^#\/bonus$/, V.bonus],
   [/^#\/relatorios$/, V.reports],
   [/^#\/acesso$/, V.access],
 ];
 
+const TKEY = "qg.tema";
+function currentTheme() {
+  const set = document.documentElement.dataset.theme;
+  if (set) return set;
+  return matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+}
+function toggleTheme() {
+  const next = currentTheme() === "dark" ? "light" : "dark";
+  document.documentElement.dataset.theme = next;
+  try { localStorage.setItem(TKEY, next); } catch { /* */ }
+  route();
+}
+
 function shell() {
   const hash = location.hash || "#/";
-  const links = (cls) => NAV.filter(([h]) => h !== "#/acesso" || me?.admin)
-    .map(([h, label, icon, re]) => `<a class="nav-link ${re.test(hash) ? "on" : ""}" href="${h}">${icon}<span>${label}</span></a>`).join("");
+  const links = () => NAV.filter(([h]) => h !== "#/acesso" || me?.admin)
+    .map(([h, label, icon, re]) => `<a class="nav-link ${re.test(hash) ? "on" : ""}" href="${h}" data-label="${label}" aria-label="${label}">${icon}<span>${label}</span></a>`).join("");
+  const themeIcon = currentTheme() === "dark" ? ICONS.sun : ICONS.moon;
+  const initial = esc((me?.email || "?")[0].toUpperCase());
   return `
   <div class="app">
     <aside class="side">
-      <div class="brand"><div class="brand-mark">QG</div><b>${esc(APP)}</b></div>
+      <div class="brand" title="${esc(APP)}"><div class="brand-mark">QG</div></div>
       ${links()}
       <div class="side-foot">
-        <div>Atualizado ${esc(ago(lastRun?.finished_at))}</div>
-        <div>${esc(me?.email || "")}</div>
-        ${api.isDemo ? "" : `<button class="btn sm ghost" data-act="logout" style="justify-content:flex-start;padding-left:0">Sair</button>`}
+        <button class="icon-btn" data-act="theme" title="Trocar tema" aria-label="Trocar tema">${themeIcon}</button>
+        ${api.isDemo ? "" : `<button class="icon-btn" data-act="logout" title="Sair" aria-label="Sair">${ICONS.logout}</button>`}
       </div>
     </aside>
     <main class="main">
-      <div class="mobile-brand"><div class="brand-mark" style="width:28px;height:28px;font-size:15px">QG</div><b style="font:700 18px var(--font-display)">${esc(APP)}</b>
-        <span class="muted" style="margin-left:auto;font-size:12px">Atualizado ${esc(ago(lastRun?.finished_at))}</span></div>
+      <div class="headbar">
+        <div class="brand-mark mobile-only" style="width:36px;height:36px;font-size:13px">QG</div>
+        ${clans.length > 1 ? `<div class="clan-switch seg" role="tablist" aria-label="Clã">
+          ${clans.map((c, i) => `<button data-clan="${esc(c.tag)}" class="${clanSel === c.tag ? "on" : ""}"><span class="muted">${i === 0 ? "Principal" : "Secundário"}</span> ${esc(c.name)}</button>`).join("")}
+          <button data-clan="all" class="${clanSel === "all" ? "on" : ""}">Ambos</button>
+        </div>` : ""}
+        <div class="updated">
+          <span>Atualizado ${esc(ago(lastRun?.finished_at))}</span>
+          <button class="icon-btn mobile-only" data-act="theme" aria-label="Trocar tema" style="width:36px;height:36px">${themeIcon}</button>
+          <div class="user"><div class="avatar">${initial}</div><div>${esc(me?.email?.split("@")[0] || "")}<small>${me?.admin ? "Admin" : "Líder"}</small></div></div>
+        </div>
+      </div>
       ${api.isDemo ? `<div class="demo-banner">Modo demonstração — dados fictícios. Ligue o Supabase em <b>config.js</b> para ver o seu clã.</div>` : ""}
-      ${clans.length > 1 ? `<div class="clan-switch seg" role="tablist" aria-label="Clã">
-        ${clans.map((c, i) => `<button data-clan="${esc(c.tag)}" class="${clanSel === c.tag ? "on" : ""}"><span class="muted">${i === 0 ? "Principal" : "Secundário"}</span> ${esc(c.name)}</button>`).join("")}
-        <button data-clan="all" class="${clanSel === "all" ? "on" : ""}">Ambos</button>
-      </div>` : ""}
       <div id="view">${spinner()}</div>
     </main>
     <nav class="bottom-nav">${links()}</nav>
@@ -114,6 +136,7 @@ document.addEventListener("click", async (e) => {
     route();
     return;
   }
+  if (act === "theme") { toggleTheme(); return; }
   if (act === "logout") { await api.logout(); me = null; location.hash = "#/"; route(); }
 });
 

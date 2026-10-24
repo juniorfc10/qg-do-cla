@@ -206,6 +206,19 @@ export function demoBackend() {
   let reports = [];
   try { reports = JSON.parse(localStorage.getItem(RKEY)) || []; } catch { /* */ }
   const saveReports = () => { try { localStorage.setItem(RKEY, JSON.stringify(reports)); } catch { /* */ } };
+  // bônus de exemplo: temporadas anteriores
+  const seasonOf = (m) => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - m); return d.toISOString().slice(0, 7); };
+  const bonus = [];
+  const main = D.players.filter((p) => p.clan_tag === D.clans[0].tag && p.in_clan);
+  [[1, [0, 3, 5, 8, 11]], [2, [1, 2, 6, 9, 13]], [3, [0, 4, 7, 10, 14]]].forEach(([m, idx]) => idx.forEach((i, k) => {
+    const p = main[i]; if (!p) return;
+    bonus.push({ id: crypto.randomUUID(), season: seasonOf(m), clan_tag: p.clan_tag, player_tag: p.tag, player_name: p.name,
+      medals: 50 + (k % 2) * 10, status: "enviado", note: null, created_by_email: "colider@exemplo.com",
+      created_at: new Date(Date.now() - m * 30 * 864e5 + k * 6e5).toISOString() });
+  }));
+  [2, 12].forEach((i) => { const p = main[i]; if (p) bonus.push({ id: crypto.randomUUID(), season: seasonOf(0), clan_tag: p.clan_tag,
+    player_tag: p.tag, player_name: p.name, medals: 60, status: "planejado", note: "Combinado na reunião", created_by_email: "voce@exemplo.com",
+    created_at: new Date().toISOString() }); });
   const access = [{ email: "voce@exemplo.com", is_admin: true, created_at: new Date().toISOString() },
     { email: "colider@exemplo.com", is_admin: false, created_at: new Date().toISOString() }];
 
@@ -252,6 +265,12 @@ export function demoBackend() {
     },
     revokeReport: async (id) => { const x = reports.find((y) => y.id === id); if (x) x.revoked = true; saveReports(); return delay(null); },
     publicReport: (slug) => delay(reports.find((x) => x.slug === slug && !x.revoked) || null),
+
+    bonuses: ({ clan, player } = {}) => delay(bonus.filter((b) => (!clan || b.clan_tag === clan) && (!player || b.player_tag === player))
+      .sort((a, b) => b.season.localeCompare(a.season) || b.created_at.localeCompare(a.created_at))),
+    addBonus: async (row) => { const r = { ...row, id: crypto.randomUUID(), created_at: new Date().toISOString(), created_by_email: "voce@exemplo.com" }; bonus.push(r); return delay(r); },
+    updateBonus: async (id, patch) => { Object.assign(bonus.find((b) => b.id === id) || {}, patch); return delay(null); },
+    deleteBonus: async (id) => { const i = bonus.findIndex((b) => b.id === id); if (i >= 0) bonus.splice(i, 1); return delay(null); },
 
     access: () => delay(access),
     addAccess: async (email, admin) => { access.push({ email, is_admin: !!admin, created_at: new Date().toISOString() }); return delay(null); },

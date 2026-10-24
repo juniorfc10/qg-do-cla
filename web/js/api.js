@@ -145,6 +145,19 @@ const supabaseBackend = {
   revokeReport(id) { return rest(`reports?id=eq.${q(id)}`, { method: "PATCH", body: { revoked: true } }); },
   async publicReport(slug) { return (await rest("rpc/get_public_report", { method: "POST", body: { p_slug: slug }, anon: true }))?.[0] || null; },
 
+  // ---------- bônus da liga ----------
+  bonuses({ clan, player } = {}) {
+    let p = "cwl_bonus?select=*&order=season.desc,created_at.desc";
+    if (clan) p += `&clan_tag=eq.${q(clan)}`;
+    if (player) p += `&player_tag=eq.${q(player)}`;
+    return rest(p);
+  },
+  async addBonus(row) {
+    return (await rest("cwl_bonus", { method: "POST", body: { ...row, created_by_email: mem?.email }, prefer: "return=representation" }))[0];
+  },
+  updateBonus(id, patch) { return rest(`cwl_bonus?id=eq.${q(id)}`, { method: "PATCH", body: patch }); },
+  deleteBonus(id) { return rest(`cwl_bonus?id=eq.${q(id)}`, { method: "DELETE" }); },
+
   // ---------- acesso ----------
   access() { return rest("members_access?select=*&order=created_at.asc"); },
   addAccess(email, admin = false) { return rest("members_access", { method: "POST", body: { email: email.trim().toLowerCase(), is_admin: admin } }); },

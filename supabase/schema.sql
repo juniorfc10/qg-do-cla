@@ -195,6 +195,24 @@ create table if not exists collector_runs (
   message      text
 );
 
+-- ---------------------------------------------------------------------
+-- Bônus da liga (CWL): quem recebeu, quanto, e quem está na fila
+-- ---------------------------------------------------------------------
+create table if not exists cwl_bonus (
+  id               uuid primary key default gen_random_uuid(),
+  season           text not null,                 -- temporada da liga, 'AAAA-MM'
+  clan_tag         text,
+  player_tag       text not null,
+  player_name      text,
+  medals           int  not null default 0,       -- medalhas de bônus enviadas
+  status           text not null default 'enviado' check (status in ('enviado','planejado')),
+  note             text,
+  created_by_email text,
+  created_at       timestamptz not null default now()
+);
+create index if not exists cwl_bonus_season_idx on cwl_bonus (season desc);
+create index if not exists cwl_bonus_player_idx on cwl_bonus (player_tag);
+
 -- =====================================================================
 -- Segurança (RLS): só quem está em members_access lê os dados.
 -- O coletor grava pela conexão direta do Postgres, que ignora RLS.
@@ -208,6 +226,7 @@ alter table war_members      enable row level security;
 alter table war_attacks      enable row level security;
 alter table reports          enable row level security;
 alter table collector_runs   enable row level security;
+alter table cwl_bonus        enable row level security;
 
 do $$
 declare t text;
@@ -228,6 +247,15 @@ drop policy if exists "admin altera" on members_access;
 create policy "admin altera" on members_access for update to authenticated using (is_admin());
 drop policy if exists "admin remove" on members_access;
 create policy "admin remove" on members_access for delete to authenticated using (is_admin());
+
+drop policy if exists "core le bonus" on cwl_bonus;
+create policy "core le bonus" on cwl_bonus for select to authenticated using (is_member());
+drop policy if exists "core lanca bonus" on cwl_bonus;
+create policy "core lanca bonus" on cwl_bonus for insert to authenticated with check (is_member());
+drop policy if exists "core edita bonus" on cwl_bonus;
+create policy "core edita bonus" on cwl_bonus for update to authenticated using (is_member());
+drop policy if exists "core apaga bonus" on cwl_bonus;
+create policy "core apaga bonus" on cwl_bonus for delete to authenticated using (is_member());
 
 drop policy if exists "core le relatorios" on reports;
 create policy "core le relatorios" on reports for select to authenticated using (is_member());

@@ -1,0 +1,23 @@
+name: Atualizar banco
+
+# Aplica supabase/schema.sql no Supabase (cria tabelas novas, não apaga dados).
+# Rode pelo botão "Run workflow" sempre que o schema.sql mudar.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [supabase/schema.sql]
+
+jobs:
+  aplicar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - name: Aplicar schema.sql
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          sudo apt-get install -y -qq postgresql-client >/dev/null 2>&1 || true
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q -f supabase/schema.sql
+          echo "::notice title=Banco::schema.sql aplicado com sucesso"
