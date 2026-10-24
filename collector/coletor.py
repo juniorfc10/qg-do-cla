@@ -402,8 +402,10 @@ def reconcile_warlog(api: CocApi, cur, clan_tag: str) -> str:
 
 def collect_clan(api: CocApi, cur, clan_tag: str, position: int = 0) -> dict:
     code, c = api.get(f"/clans/{enc(clan_tag)}")
+    if code == 404:
+        raise LookupError(f"clã {clan_tag} não existe — confira a tag no secret CLAN_TAGS")
     if code != 200:
-        sys.exit(f"Não consegui ler o clã {clan_tag}: {code} {c}")
+        raise RuntimeError(f"não consegui ler o clã {clan_tag}: {code} {c.get('reason', '')}")
     cur.execute(
         """insert into clan (tag, name, description, badge_url, clan_level, members, war_league, capital_league,
              war_wins, war_losses, war_ties, war_win_streak, is_war_log_public, clan_points, updated_at)
@@ -521,8 +523,16 @@ def main() -> None:
         msgs, all_members, players_ok = [], [], True
         try:
             with conn.cursor() as cur:
+                failed = []
                 for pos, clan_tag in enumerate(tags):
-                    clan = collect_clan(api, cur, clan_tag, pos)
+                    try:
+                        clan = collect_clan(api, cur, clan_tag, pos)
+                    except (LookupError, RuntimeError) as e:
+                        conn.rollback()
+                        failed.append(str(e))
+                        msgs.append(f"FALHOU: {e}")
+                        players_ok = False
+                        continue
                     msgs.append(f"[{clan.get('name')}]")
                     conn.commit()
                     for step in (collect_current_war, collect_cwl, reconcile_warlog):
@@ -543,9 +553,13 @@ def main() -> None:
                 if full and players_ok and all_members:
                     cur.execute("update players set in_clan = false, left_at = coalesce(left_at, now()) "
                                 "where in_clan and not (tag = any(%s))", (all_members,))
-                cur.execute("update collector_runs set finished_at = now(), ok = true, message = %s where id = %s",
-                            (" · ".join(msgs), run_id))
+                cur.execute("update collector_runs set finished_at = now(), ok = %s, message = %s where id = %s",
+                            (not failed, " · ".join(msgs), run_id))
             conn.commit()
+            for f in failed:
+                print(f"::error title=Coletor::{f}", flush=True)
+            if failed and len(failed) == len(tags):
+                sys.exit(1)
         except BaseException as e:
             conn.rollback()
             with conn.cursor() as cur:
