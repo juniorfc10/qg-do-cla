@@ -188,6 +188,16 @@ const supabaseBackend = {
       body: { player_tag: tag, data, exported_at, saved_at: new Date().toISOString(), saved_by: mem?.email } });
   },
 
+  // ---------- eventos ----------
+  raids(clan, limit = 12) { return rest(`raid_seasons?select=*&clan_tag=eq.${q(clan)}&order=start_time.desc&limit=${limit}`); },
+  raidMembers(clan, start) { return rest(`raid_members?select=*&clan_tag=eq.${q(clan)}&start_time=eq.${q(new Date(start).toISOString())}&order=looted.desc`); },
+  capitalSnaps(clan) { return rest(`capital_snapshots?select=*&clan_tag=eq.${q(clan)}&order=snap_date.asc`); },
+  gamesPoints(season, clan) { return rest(`games_points?select=*&season=eq.${q(season)}${clan ? `&clan_tag=eq.${q(clan)}` : ""}`); },
+  gamesSeasons() { return rest("games_points?select=season&order=season.desc&limit=200").then((r) => [...new Set((r || []).map((x) => x.season))]); },
+  avisos() { return rest("avisos?select=*&order=created_at.desc&limit=60"); },
+  async addAviso(a) { return (await rest("avisos", { method: "POST", body: { ...a, created_by_email: mem?.email }, prefer: "return=representation" }))[0]; },
+  deleteAviso(id) { return rest(`avisos?id=eq.${q(id)}`, { method: "DELETE" }); },
+
   // ---------- relatórios ----------
   reports() { return rest("reports?select=id,slug,title,subtitle,params,created_at,created_by_email,revoked&order=created_at.desc"); },
   async createReport(rep) {

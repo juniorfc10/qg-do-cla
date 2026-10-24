@@ -1,6 +1,7 @@
 import { api } from "./api.js";
 import { esc, ago, ICONS, spinner, toast } from "./ui.js";
 import * as V from "./views.js";
+import { eventos } from "./eventos.js";
 
 const cfg = window.QG_CONFIG || {};
 const APP = cfg.APP_NAME || "QG do Clã";
@@ -10,6 +11,7 @@ const NAV = [
   ["#/", "Visão geral", ICONS.home, /^#\/?$/],
   ["#/guerras", "Guerras", ICONS.war, /^#\/guerra/],
   ["#/jogadores", "Jogadores", ICONS.users, /^#\/jogador/],
+  ["#/eventos", "Eventos", ICONS.calendar, /^#\/eventos/],
   ["#/vila", "Minha vila", ICONS.castle, /^#\/vila/],
   ["#/bonus", "Bônus", ICONS.trophy, /^#\/bonus/],
   ["#/relatorios", "Relatórios", ICONS.doc, /^#\/relatorios/],
@@ -36,6 +38,7 @@ const ROUTES = [
   [/^#\/relatorios$/, V.reports],
   [/^#\/acesso$/, V.access],
   [/^#\/conta$/, V.account],
+  [/^#\/eventos$/, eventos],
   [/^#\/vila$/, V.myVillage],
   [/^#\/vila\/(.+)$/, V.villageOf],
 ];

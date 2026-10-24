@@ -240,6 +240,74 @@ create table if not exists village_exports (
 );
 
 -- ---------------------------------------------------------------------
+-- Raides de fim de semana (capital do clã)
+-- ---------------------------------------------------------------------
+create table if not exists raid_seasons (
+  clan_tag            text not null,
+  start_time          timestamptz not null,
+  end_time            timestamptz,
+  state               text,
+  capital_total_loot  int,
+  raids_completed     int,
+  total_attacks       int,
+  districts_destroyed int,
+  offensive_reward    int,
+  defensive_reward    int,
+  attack_log          jsonb not null default '[]',
+  defense_log         jsonb not null default '[]',
+  updated_at          timestamptz not null default now(),
+  primary key (clan_tag, start_time)
+);
+create table if not exists raid_members (
+  clan_tag      text not null,
+  start_time    timestamptz not null,
+  player_tag    text not null,
+  name          text,
+  attacks       int not null default 0,
+  attack_limit  int not null default 5,
+  bonus_limit   int not null default 0,
+  looted        int not null default 0,
+  primary key (clan_tag, start_time, player_tag)
+);
+
+-- Capital do clã: uma foto por dia (nível do pico, distritos, pontos, liga)
+create table if not exists capital_snapshots (
+  clan_tag      text not null,
+  snap_date     date not null,
+  capital_hall  int,
+  points        int,
+  league        text,
+  districts     jsonb not null default '[]',
+  primary key (clan_tag, snap_date)
+);
+
+-- Jogos do clã: pontos de cada jogador por edição (pela conquista "Campeão dos Jogos")
+create table if not exists games_points (
+  season        text not null,              -- AAAA-MM
+  player_tag    text not null,
+  clan_tag      text,
+  name          text,
+  start_value   bigint not null,
+  current_value bigint not null,
+  late_start    boolean not null default false,   -- base pega depois do início (pontos podem estar menores)
+  updated_at    timestamptz not null default now(),
+  primary key (season, player_tag)
+);
+
+-- Avisos publicados pelos admins: eventos do jogo, promoções e itens grátis da loja
+create table if not exists avisos (
+  id               uuid primary key default gen_random_uuid(),
+  tipo             text not null default 'evento' check (tipo in ('evento','loja','gratis','aviso')),
+  titulo           text not null,
+  descricao        text,
+  link             text,
+  starts_at        timestamptz,
+  ends_at          timestamptz,
+  created_by_email text,
+  created_at       timestamptz not null default now()
+);
+
+-- ---------------------------------------------------------------------
 -- Bônus da liga (CWL): quem recebeu, quanto, e quem está na fila
 -- ---------------------------------------------------------------------
 create table if not exists cwl_bonus (
@@ -274,11 +342,16 @@ alter table cwl_bonus        enable row level security;
 alter table player_upgrades  enable row level security;
 alter table player_clan_log  enable row level security;
 alter table village_exports  enable row level security;
+alter table raid_seasons      enable row level security;
+alter table raid_members      enable row level security;
+alter table capital_snapshots enable row level security;
+alter table games_points      enable row level security;
+alter table avisos            enable row level security;
 
 do $$
 declare t text;
 begin
-  foreach t in array array['clan','players','player_snapshots','wars','war_members','war_attacks','collector_runs','player_upgrades','player_clan_log']
+  foreach t in array array['clan','players','player_snapshots','wars','war_members','war_attacks','collector_runs','player_upgrades','player_clan_log','raid_seasons','raid_members','capital_snapshots','games_points','avisos']
   loop
     execute format('drop policy if exists "core le" on %I', t);
     execute format('create policy "core le" on %I for select to authenticated using (is_member())', t);
@@ -337,6 +410,13 @@ drop policy if exists "dono grava vila" on village_exports;
 create policy "dono grava vila" on village_exports for insert to authenticated with check (player_tag = my_player_tag());
 drop policy if exists "dono atualiza vila" on village_exports;
 create policy "dono atualiza vila" on village_exports for update to authenticated using (player_tag = my_player_tag()) with check (player_tag = my_player_tag());
+
+drop policy if exists "admin cria aviso" on avisos;
+create policy "admin cria aviso" on avisos for insert to authenticated with check (is_admin());
+drop policy if exists "admin edita aviso" on avisos;
+create policy "admin edita aviso" on avisos for update to authenticated using (is_admin());
+drop policy if exists "admin apaga aviso" on avisos;
+create policy "admin apaga aviso" on avisos for delete to authenticated using (is_admin());
 
 -- Leitura pública de UM relatório pelo link (sem listar os outros)
 create or replace function get_public_report(p_slug text)

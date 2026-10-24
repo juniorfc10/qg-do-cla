@@ -491,3 +491,34 @@ a.row:hover { background: color-mix(in srgb, var(--card-2) 70%, transparent); bo
   .sticky-col .clan-pill { display: none; }
   .table-wrap { margin: 0 -20px; padding: 0 20px 0 0; }
 }
+
+/* ---------- Eventos ---------- */
+.cal-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr)); gap: 12px; }
+.cal { background: var(--c-t); color: var(--c-i); border: 1px solid color-mix(in srgb, var(--c-f) 16%, transparent); border-radius: 18px; padding: 14px 16px; display: grid; gap: 8px; align-content: start; }
+.cal-h { display: flex; gap: 8px; align-items: flex-start; }
+.cal-t { font-weight: 650; font-size: 14.5px; }
+.cal-s { font-size: 12.5px; opacity: .85; margin-top: 2px; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.cal-s .type { background: var(--card); }
+.cal-st { font-size: 13px; }
+.cal-st b { font: 400 20px/1 var(--font-titulo); letter-spacing: -.02em; margin-left: 2px; }
+.cal-bar { height: 6px; background: color-mix(in srgb, var(--c-f) 18%, transparent); }
+.cal-bar > i { background: var(--c-f); }
+.cal-link { font-size: 12.5px; font-weight: 650; justify-self: start; text-decoration: underline; text-underline-offset: 2px; }
+.icon-btn.sm { width: 26px; height: 26px; font-size: 16px; line-height: 1; color: inherit; opacity: .7; }
+.dots { display: flex; gap: 4px; }
+.dots i { width: 12px; height: 12px; border-radius: 50%; background: var(--card-3); flex: none; }
+.dots i.on { background: var(--lilas-f); }
+.dots i.bonus { background: transparent; border: 1.5px dashed var(--borda-forte); }
+.dots i.on.bonus { background: var(--sol-f); border-color: var(--sol-f); }
+.raid-l summary { list-style: none; cursor: pointer; }
+.raid-l summary::-webkit-details-marker { display: none; }
+.raid-d { display: grid; gap: 6px; padding: 4px 6px 12px 42px; }
+.raid-d .w-row { grid-template-columns: minmax(110px, 1fr) 2fr 44px; }
+a.row.sel { background: var(--acento-suave); border-radius: 14px; }
+.games { display: grid; }
+.g-row { display: grid; grid-template-columns: 26px minmax(90px, 180px) 1fr 64px; gap: 10px; align-items: center; padding: 8px 4px; border-top: 1px solid var(--borda); }
+.g-row:first-child { border-top: 0; }
+.g-row:hover { background: color-mix(in srgb, var(--card-2) 70%, transparent); border-radius: 10px; }
+.g-n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.g-p { text-align: right; font-weight: 600; }
+@media (max-width: 600px) { .g-row { grid-template-columns: 24px 96px 1fr 52px; gap: 8px; } }

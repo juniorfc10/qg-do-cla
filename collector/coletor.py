@@ -493,6 +493,45 @@ def log_clan_stay(cur, tag: str, clan: dict, role: str | None) -> None:
                     (tag, clan["tag"], clan.get("name"), role))
 
 
+# ---------------------------------------------------------------------------
+# Jogos do clã: dia 22 às 08:00 UTC até dia 28 às 08:00 UTC
+# ---------------------------------------------------------------------------
+
+def games_window(now: datetime | None = None) -> tuple[str, datetime, datetime]:
+    now = now or datetime.now(UTC)
+    start = datetime(now.year, now.month, 22, 8, tzinfo=UTC)
+    end = datetime(now.year, now.month, 28, 8, tzinfo=UTC)
+    return f"{now.year}-{now.month:02d}", start, end
+
+
+def in_games_tracking(now: datetime | None = None) -> bool:
+    """Durante os jogos (e 3 h antes / 3 h depois) a coleta de jogadores roda toda hora."""
+    now = now or datetime.now(UTC)
+    _, start, end = games_window(now)
+    return start - timedelta(hours=3) <= now <= end + timedelta(hours=3)
+
+
+def record_games(cur, p: dict, clan: dict) -> None:
+    ach = next((a for a in p.get("achievements") or [] if a.get("name") == "Games Champion"), None)
+    if not ach:
+        return
+    value = int(ach.get("value") or 0)
+    now = datetime.now(UTC)
+    season, start, end = games_window(now)
+    if now < start - timedelta(hours=3) or now > end + timedelta(hours=3):
+        return
+    before = now < start
+    cur.execute(
+        """insert into games_points (season, player_tag, clan_tag, name, start_value, current_value, late_start, updated_at)
+           values (%s,%s,%s,%s,%s,%s,%s, now())
+           on conflict (season, player_tag) do update set
+             clan_tag = excluded.clan_tag, name = excluded.name, updated_at = now(),
+             start_value = case when %s then excluded.start_value else games_points.start_value end,
+             current_value = excluded.current_value""",
+        (season, p["tag"], clan["tag"], p.get("name"), value, value, not before, before),
+    )
+
+
 def collect_players(api: CocApi, cur, clan: dict) -> list[str]:
     members = clan.get("memberList") or []
     if not members:
@@ -517,6 +556,7 @@ def collect_players(api: CocApi, cur, clan: dict) -> list[str]:
                                              "builder_heroes": bh, "builder_troops": bt,
                                              "th": p.get("townHallLevel"), "bh": p.get("builderHallLevel")})
         log_clan_stay(cur, p["tag"], clan, p.get("role") or m.get("role"))
+        record_games(cur, p, clan)
         cur.execute(
             """insert into players (tag, name, role, th_level, th_weapon, exp_level, trophies, best_trophies, war_stars,
                  attack_wins, defense_wins, donations, donations_received, league_name, league_icon, builder_hall,
@@ -557,8 +597,80 @@ def collect_players(api: CocApi, cur, clan: dict) -> list[str]:
     return tags
 
 
+# ---------------------------------------------------------------------------
+# Capital do clã e raides de fim de semana
+# ---------------------------------------------------------------------------
+
+def snapshot_capital(cur, clan: dict) -> str:
+    cap = clan.get("clanCapital") or {}
+    if not cap:
+        return "capital: sem dados"
+    districts = [{"id": d.get("id"), "name": d.get("name"), "level": d.get("districtHallLevel")} for d in cap.get("districts") or []]
+    cur.execute(
+        """insert into capital_snapshots (clan_tag, snap_date, capital_hall, points, league, districts)
+           values (%s,%s,%s,%s,%s,%s)
+           on conflict (clan_tag, snap_date) do update set capital_hall = excluded.capital_hall,
+             points = excluded.points, league = excluded.league, districts = excluded.districts""",
+        (clan["tag"], datetime.now(UTC).date(), cap.get("capitalHallLevel"), clan.get("clanCapitalPoints"),
+         (clan.get("capitalLeague") or {}).get("name"), json.dumps(districts)),
+    )
+    return f"capital: pico {cap.get('capitalHallLevel')}"
+
+
+def _slim_log(entries: list | None) -> list:
+    out = []
+    for e in entries or []:
+        who = e.get("defender") or e.get("attacker") or {}
+        out.append({
+            "tag": who.get("tag"), "name": who.get("name"), "level": who.get("level"), "badge": icon(who, "small"),
+            "attacks": e.get("attackCount"), "districts": e.get("districtCount"), "destroyed": e.get("districtsDestroyed"),
+            "detail": [{"name": d.get("name"), "hall": d.get("districtHallLevel"), "pct": d.get("destructionPercent"),
+                        "stars": d.get("stars"), "attacks": d.get("attackCount"), "loot": d.get("totalLooted")}
+                       for d in e.get("districts") or []],
+        })
+    return out
+
+
+def collect_raids(api: CocApi, cur, clan_tag: str) -> str:
+    cur.execute("select count(*) from raid_seasons where clan_tag = %s", (clan_tag,))
+    first = (cur.fetchone() or [0])[0] in (0, "0")
+    code, data = api.get(f"/clans/{enc(clan_tag)}/capitalraidseasons?limit={10 if first else 2}")
+    if code != 200:
+        return f"raides: erro {code}"
+    n = 0
+    for r in data.get("items", []):
+        start = parse_time(r.get("startTime"))
+        if not start:
+            continue
+        cur.execute(
+            """insert into raid_seasons (clan_tag, start_time, end_time, state, capital_total_loot, raids_completed,
+                 total_attacks, districts_destroyed, offensive_reward, defensive_reward, attack_log, defense_log, updated_at)
+               values (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s, now())
+               on conflict (clan_tag, start_time) do update set end_time = excluded.end_time, state = excluded.state,
+                 capital_total_loot = excluded.capital_total_loot, raids_completed = excluded.raids_completed,
+                 total_attacks = excluded.total_attacks, districts_destroyed = excluded.districts_destroyed,
+                 offensive_reward = excluded.offensive_reward, defensive_reward = excluded.defensive_reward,
+                 attack_log = excluded.attack_log, defense_log = excluded.defense_log, updated_at = now()""",
+            (clan_tag, start, parse_time(r.get("endTime")), r.get("state"), r.get("capitalTotalLoot"), r.get("raidsCompleted"),
+             r.get("totalAttacks"), r.get("enemyDistrictsDestroyed"), r.get("offensiveReward"), r.get("defensiveReward"),
+             json.dumps(_slim_log(r.get("attackLog"))), json.dumps(_slim_log(r.get("defenseLog")))),
+        )
+        for m in r.get("members") or []:
+            cur.execute(
+                """insert into raid_members (clan_tag, start_time, player_tag, name, attacks, attack_limit, bonus_limit, looted)
+                   values (%s,%s,%s,%s,%s,%s,%s,%s)
+                   on conflict (clan_tag, start_time, player_tag) do update set name = excluded.name,
+                     attacks = excluded.attacks, attack_limit = excluded.attack_limit,
+                     bonus_limit = excluded.bonus_limit, looted = excluded.looted""",
+                (clan_tag, start, m.get("tag"), m.get("name"), m.get("attacks") or 0, m.get("attackLimit") or 5,
+                 m.get("bonusAttackLimit") or 0, m.get("capitalResourcesLooted") or 0),
+            )
+        n += 1
+    return f"raides: {n} temporada(s)"
+
+
 def needs_full(cur) -> bool:
-    if os.getenv("FORCE_FULL") == "1":
+    if os.getenv("FORCE_FULL") == "1" or in_games_tracking():
         return True
     hours = float(os.getenv("FULL_EVERY_HOURS", "20"))
     cur.execute("select max(finished_at) from collector_runs where ok and mode = 'full'")
@@ -604,8 +716,14 @@ def main() -> None:
                         players_ok = False
                         continue
                     msgs.append(f"[{clan.get('name')}]")
+                    try:
+                        msgs.append(snapshot_capital(cur, clan))
+                        conn.commit()
+                    except Exception as e:
+                        conn.rollback()
+                        msgs.append(f"capital: falhou ({e})")
                     conn.commit()
-                    for step in (collect_current_war, collect_cwl, reconcile_warlog):
+                    for step in (collect_current_war, collect_cwl, reconcile_warlog, collect_raids):
                         try:
                             msgs.append(step(api, cur, clan_tag))
                         except Exception as e:  # um passo falhar não derruba os outros

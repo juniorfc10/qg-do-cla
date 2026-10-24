@@ -241,6 +241,63 @@ export function demoBackend() {
     clanLog.set(p.tag, stays.sort((a, b) => b.first_seen.localeCompare(a.first_seen)));
   }
 
+  // eventos de exemplo: raides, capital, jogos e avisos
+  const EV = (() => {
+    const r = rng(4242), out = { raids: [], raidMembers: [], capital: [], games: [], avisos: [] };
+    const fri = (k) => { const d = new Date(); d.setUTCHours(7, 0, 0, 0); d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 2) % 7) - 7 * k); return d; };
+    const ENEMIES = ["cool players", "Winterkiosk", "Os Brabos", "Família Clash", "Vikings BR", "Reino Sul", "Legião Lusa", "Alcateia"];
+    for (const C of D.clans) {
+      const mem = D.players.filter((p) => p.clan_tag === C.tag && p.in_clan);
+      for (let k = 0; k < 8; k++) {
+        const start = fri(k), end = new Date(start.getTime() + 3 * 864e5), live = k === 0 && Date.now() < end.getTime();
+        let total = 0, attacks = 0;
+        mem.forEach((p, i) => {
+          if (r() < (live ? 0.35 : 0.15)) return;                     // não atacou
+          const a = live ? 1 + Math.floor(r() * 6) : 5 + (r() < 0.4 ? 1 : 0);
+          const loot = Math.round(a * (1800 + r() * 1600));
+          total += loot; attacks += a;
+          out.raidMembers.push({ clan_tag: C.tag, start_time: start.toISOString(), player_tag: p.tag, name: p.name, attacks: a, attack_limit: 5, bonus_limit: a > 5 ? 1 : 0, looted: loot });
+        });
+        const raidsDone = live ? 3 : 5 + Math.floor(r() * 2);
+        const log = Array.from({ length: raidsDone }, (_, j) => ({ tag: "#E" + j, name: ENEMIES[(j + k) % ENEMIES.length], level: 8 + Math.floor(r() * 3),
+          attacks: 22 + Math.floor(r() * 10), districts: 8, destroyed: live && j === raidsDone - 1 ? 5 : 8,
+          detail: ["Capital Peak", "Barbarian Camp", "Wizard Valley", "Balloon Lagoon", "Builder's Workshop", "Dragon Cliffs", "Golem Quarry", "Skeleton Park"]
+            .map((n, x) => ({ name: n, hall: n === "Capital Peak" ? 9 : 5, pct: live && j === raidsDone - 1 && x > 4 ? Math.round(r() * 90) : 100, stars: 3, attacks: 2 + Math.floor(r() * 3), loot: 2000 + Math.round(r() * 4000) })) }));
+        out.raids.push({ clan_tag: C.tag, start_time: start.toISOString(), end_time: end.toISOString(), state: live ? "ongoing" : "ended",
+          capital_total_loot: total, raids_completed: raidsDone, total_attacks: attacks, districts_destroyed: log.reduce((a, l) => a + l.destroyed, 0),
+          offensive_reward: live ? 0 : 1100 + Math.round(r() * 300), defensive_reward: live ? 0 : 250 + Math.round(r() * 150), attack_log: log, defense_log: [] });
+      }
+      // capital: 90 dias de fotos
+      let pts = C.position ? 2100 : 4700, lv = [10, 5, 5, 5, 5, 5, 4, 4, 3];
+      const names = ["Capital Peak", "Barbarian Camp", "Wizard Valley", "Balloon Lagoon", "Builder's Workshop", "Dragon Cliffs", "Golem Quarry", "Skeleton Park", "Goblin Mines"];
+      if (C.position) lv = [7, 4, 4, 3, 3, 2, 2, 1, 0];
+      for (let d = 90; d >= 0; d--) {
+        pts += Math.round((r() - 0.35) * 18);
+        if (d === 40 && C.position === 0) lv[7] = 5;
+        if (d === 12) lv[8] = Math.min(5, lv[8] + 1);
+        out.capital.push({ clan_tag: C.tag, snap_date: new Date(Date.now() - d * 864e5).toISOString().slice(0, 10), capital_hall: lv[0], points: pts,
+          league: C.position ? "Ouro II" : "Cristal I", districts: names.map((n, i) => ({ id: 70000000 + i, name: n, level: lv[i] })).filter((x) => x.level > 0) });
+      }
+      // jogos: este mês e o anterior
+      const now = new Date();
+      for (const back of [0, 1]) {
+        const d = new Date(now.getFullYear(), now.getMonth() - back, 1);
+        const season = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+        mem.forEach((p) => {
+          const base = 50000 + Math.round(r() * 200000);
+          const got = r() < 0.2 ? 0 : Math.min(10000, Math.round(r() * (back ? 11000 : 7000) / 50) * 50);
+          out.games.push({ season, player_tag: p.tag, clan_tag: C.tag, name: p.name, start_value: base, current_value: base + got, late_start: false });
+        });
+      }
+    }
+    const inH = (h) => new Date(Date.now() + h * 36e5).toISOString();
+    out.avisos.push(
+      { id: "a1", tipo: "evento", titulo: "Portais do Pânico", descricao: "Colete elixir ácido nas batalhas e troque por medalhas da fenda.", link: null, starts_at: null, ends_at: inH(9.9), created_by_email: "voce@exemplo.com", created_at: inH(-20) },
+      { id: "a2", tipo: "gratis", titulo: "Baú grátis na Supercell Store", descricao: "Resgate o presente diário de graça na loja.", link: "https://store.supercell.com/pt/clashofclans", starts_at: null, ends_at: inH(30), created_by_email: "voce@exemplo.com", created_at: inH(-3) },
+      { id: "a3", tipo: "loja", titulo: "Bilhete de evento", descricao: "R$ 15,50 na Supercell Store.", link: "https://store.supercell.com/pt/clashofclans", starts_at: null, ends_at: inH(57), created_by_email: "voce@exemplo.com", created_at: inH(-1) });
+    return out;
+  })();
+
   // bônus de exemplo: temporadas anteriores
   const seasonOf = (m) => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - m); return d.toISOString().slice(0, 7); };
   const bonus = [];
@@ -318,6 +375,15 @@ export function demoBackend() {
 
     playerUpgrades: (t) => delay(upgrades.get(t) || []),
     playerClanLog: (t) => delay(clanLog.get(t) || []),
+
+    raids: (clan) => delay(EV.raids.filter((r) => r.clan_tag === clan)),
+    raidMembers: (clan, start) => delay(EV.raidMembers.filter((m) => m.clan_tag === clan && m.start_time === new Date(start).toISOString())),
+    capitalSnaps: (clan) => delay(EV.capital.filter((c) => c.clan_tag === clan)),
+    gamesPoints: (season, clan) => delay(EV.games.filter((g) => g.season === season && (!clan || g.clan_tag === clan))),
+    gamesSeasons: () => delay([...new Set(EV.games.map((g) => g.season))].sort().reverse()),
+    avisos: () => delay(EV.avisos),
+    addAviso: async (a) => { const r = { ...a, id: crypto.randomUUID(), created_at: new Date().toISOString(), created_by_email: "voce@exemplo.com" }; EV.avisos.unshift(r); return delay(r); },
+    deleteAviso: async (id) => { const i = EV.avisos.findIndex((a) => a.id === id); if (i >= 0) EV.avisos.splice(i, 1); return delay(null); },
 
     reports: () => delay(reports.map(({ data, ...rest }) => rest)),
     createReport: async (rep) => {
