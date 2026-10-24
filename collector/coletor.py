@@ -54,9 +54,15 @@ def enc(tag: str) -> str:
     return quote(tag, safe="")
 
 
+TAG_CHARS = set("0289PYLQGRJCUV")
+
+
 def norm_tag(tag: str) -> str:
-    tag = tag.strip().upper().replace("O", "0")
-    return tag if tag.startswith("#") else "#" + tag
+    """Limpa a tag: maiúsculas, O vira 0 e remove qualquer caractere que não existe em tags
+    (espaços, aspas, dois-pontos, caracteres invisíveis copiados de sites)."""
+    tag = (tag or "").upper().replace("O", "0")
+    clean = "".join(ch for ch in tag if ch in TAG_CHARS)
+    return "#" + clean if clean else ""
 
 
 def parse_time(s: str | None) -> datetime | None:
@@ -501,7 +507,8 @@ def needs_full(cur) -> bool:
 
 def clan_tags() -> list[str]:
     raw = os.getenv("CLAN_TAGS") or ",".join(filter(None, [os.getenv("CLAN_TAG"), os.getenv("CLAN_TAG_2")]))
-    tags = [norm_tag(t) for t in raw.replace(";", ",").split(",") if t.strip()]
+    tags = [t for t in (norm_tag(x) for x in raw.replace(";", ",").replace("\n", ",").split(",")) if t]
+    log(f"Clãs configurados: {', '.join(tags) or '(nenhum)'}")
     if not tags:
         sys.exit("Defina CLAN_TAGS (ex: #AAA,#BBB).")
     return list(dict.fromkeys(tags))
