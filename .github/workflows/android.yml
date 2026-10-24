@@ -38,7 +38,7 @@ jobs:
         run: |
           set -o pipefail
           run() { out=$("$@" 2>&1) || { echo "::error title=Publicar::$* -> $(echo "$out" | tail -3 | tr '\n' ' ')"; exit 1; }; echo "$out"; }
-          cp android/app/build/outputs/apk/release/app-release.apk web/app/qg-do-cla.apk
+          mkdir -p web/app && cp android/app/build/outputs/apk/release/app-release.apk web/app/qg-do-cla.apk
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
           run git add -f web/app/qg-do-cla.apk
