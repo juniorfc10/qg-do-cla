@@ -85,6 +85,15 @@ create table if not exists players (
   updated_at            timestamptz not null default now()
 );
 
+-- colunas adicionadas depois (rodar o arquivo de novo atualiza bancos já criados)
+alter table players add column if not exists clan_tag       text;
+alter table players add column if not exists clan_name      text;
+alter table players add column if not exists builder_heroes jsonb not null default '[]';
+alter table players add column if not exists builder_troops jsonb not null default '[]';
+alter table players add column if not exists builder_trophies int;
+create index if not exists players_clan_idx on players (clan_tag);
+alter table clan    add column if not exists position int;   -- 0 = principal, 1 = secundário
+
 create table if not exists player_snapshots (
   player_tag      text not null references players(tag) on delete cascade,
   snap_date       date not null,
@@ -240,18 +249,23 @@ grant execute on function get_public_report(text) to anon, authenticated;
 -- =====================================================================
 -- Estatísticas de guerra por jogador
 --   p_types: array com 'normal', 'friendly', 'cwl'
+--   p_clan : tag do clã, ou null para todos
 --   Período considerado pela data de início da batalha.
 -- =====================================================================
+drop function if exists war_player_stats(timestamptz, timestamptz, text[]);
+drop function if exists war_player_stats(timestamptz, timestamptz, text[], text);
 create or replace function war_player_stats(
   p_from  timestamptz default now() - interval '30 days',
   p_to    timestamptz default now(),
-  p_types text[]      default array['normal','friendly','cwl']
+  p_types text[]      default array['normal','friendly','cwl'],
+  p_clan  text        default null           -- null = todos os clãs
 )
 returns table (
   player_tag          text,
   name                text,
   th_level            int,
   in_clan             boolean,
+  clan_name           text,
   wars                int,
   attacks_available   int,
   attacks_used        int,
@@ -274,6 +288,7 @@ language sql stable security invoker set search_path = public as $$
   with w as (
     select * from wars
     where war_type = any(p_types)
+      and (p_clan is null or clan_tag = p_clan)
       and start_time >= p_from and start_time < p_to
       and state in ('inWar','warEnded')
   ),
@@ -316,6 +331,7 @@ language sql stable security invoker set search_path = public as $$
          coalesce(pl.name, wm_last.name),
          coalesce(pl.th_level, wm_last.th_level),
          coalesce(pl.in_clan, false),
+         pl.clan_name,
          p.wars::int,
          p.available::int,
          coalesce(atk.used, 0)::int,
@@ -346,7 +362,7 @@ language sql stable security invoker set search_path = public as $$
   order by atk.avg_stars desc nulls last, atk.avg_destr desc nulls last;
 $$;
 
-grant execute on function war_player_stats(timestamptz, timestamptz, text[]) to authenticated;
+grant execute on function war_player_stats(timestamptz, timestamptz, text[], text) to authenticated;
 grant execute on function is_member() to authenticated;
 grant execute on function is_admin()  to authenticated;
 

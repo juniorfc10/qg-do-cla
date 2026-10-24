@@ -7,7 +7,8 @@ Roda de hora em hora (GitHub Actions). A cada execução:
     tiver mais de FULL_EVERY_HOURS horas (padrão 20)
 
 Variáveis de ambiente:
-  CLAN_TAG            tag do clã, ex: #2PP0JCQ8L
+  CLAN_TAGS           tags dos clãs separadas por vírgula, ex: #2PP0JCQ8L,#9QLYV2R0
+                      (o primeiro é o principal; CLAN_TAG sozinho também funciona)
   DATABASE_URL        string de conexão do Supabase (pooler, porta 6543 ou 5432)
   Para acessar a API, UMA destas opções:
     COC_EMAIL + COC_PASSWORD   conta do developer.clashofclans.com
@@ -336,6 +337,11 @@ def collect_current_war(api: CocApi, cur, clan_tag: str) -> str:
     state = war.get("state")
     if state in (None, "notInWar") or not war.get("preparationStartTime"):
         return "sem guerra no momento"
+    sides = {norm_tag(war.get("clan", {}).get("tag", "")), norm_tag(war.get("opponent", {}).get("tag", ""))}
+    if clan_tag not in sides:
+        return "guerra atual não pertence ao clã (ignorada)"
+    if norm_tag(war.get("clan", {}).get("tag", "")) != clan_tag:
+        war = {**war, "clan": war.get("opponent", {}), "opponent": war.get("clan", {})}
     opp_tag = war.get("opponent", {}).get("tag") or "?"
     war_id = f"{clan_tag}|{opp_tag}|{war['preparationStartTime']}"
     wtype, confirmed = classify(war)
@@ -394,7 +400,7 @@ def reconcile_warlog(api: CocApi, cur, clan_tag: str) -> str:
 # Clã e jogadores
 # ---------------------------------------------------------------------------
 
-def collect_clan(api: CocApi, cur, clan_tag: str) -> dict:
+def collect_clan(api: CocApi, cur, clan_tag: str, position: int = 0) -> dict:
     code, c = api.get(f"/clans/{enc(clan_tag)}")
     if code != 200:
         sys.exit(f"Não consegui ler o clã {clan_tag}: {code} {c}")
@@ -412,17 +418,18 @@ def collect_clan(api: CocApi, cur, clan_tag: str) -> dict:
          c.get("warWins"), c.get("warLosses"), c.get("warTies"), c.get("warWinStreak"),
          c.get("isWarLogPublic"), c.get("clanPoints")),
     )
+    cur.execute("update clan set position = %s where tag = %s", (position, c.get("tag")))
     return c
 
 
-def home(items: list | None) -> list[dict]:
+def home(items: list | None, village: str = "home") -> list[dict]:
     return [
         {"name": i.get("name"), "level": i.get("level"), "max": i.get("maxLevel")}
-        for i in (items or []) if i.get("village", "home") == "home"
+        for i in (items or []) if i.get("village", "home") == village
     ]
 
 
-def collect_players(api: CocApi, cur, clan: dict) -> str:
+def collect_players(api: CocApi, cur, clan: dict) -> list[str]:
     members = clan.get("memberList") or []
     if not members:
         code, data = api.get(f"/clans/{enc(clan['tag'])}/members")
@@ -438,11 +445,13 @@ def collect_players(api: CocApi, cur, clan: dict) -> str:
         equip = [{"name": e.get("name"), "level": e.get("level"), "max": e.get("maxLevel")}
                  for e in p.get("heroEquipment") or [] if e.get("village", "home") == "home"]
         league = p.get("leagueTier") or p.get("league") or {}
+        bh, bt = home(p.get("heroes"), "builderBase"), home(p.get("troops"), "builderBase")
         cur.execute(
             """insert into players (tag, name, role, th_level, th_weapon, exp_level, trophies, best_trophies, war_stars,
                  attack_wins, defense_wins, donations, donations_received, league_name, league_icon, builder_hall,
-                 capital_contributions, war_preference, heroes, troops, spells, equipment, in_clan, left_at, updated_at)
-               values (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s, true, null, now())
+                 capital_contributions, war_preference, heroes, troops, spells, equipment,
+                 clan_tag, clan_name, builder_heroes, builder_troops, builder_trophies, in_clan, left_at, updated_at)
+               values (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s, true, null, now())
                on conflict (tag) do update set name=excluded.name, role=excluded.role, th_level=excluded.th_level,
                  th_weapon=excluded.th_weapon, exp_level=excluded.exp_level, trophies=excluded.trophies,
                  best_trophies=excluded.best_trophies, war_stars=excluded.war_stars, attack_wins=excluded.attack_wins,
@@ -451,13 +460,15 @@ def collect_players(api: CocApi, cur, clan: dict) -> str:
                  league_icon=excluded.league_icon, builder_hall=excluded.builder_hall,
                  capital_contributions=excluded.capital_contributions, war_preference=excluded.war_preference,
                  heroes=excluded.heroes, troops=excluded.troops, spells=excluded.spells, equipment=excluded.equipment,
-                 in_clan=true, left_at=null, updated_at=now()""",
+                 clan_tag=excluded.clan_tag, clan_name=excluded.clan_name, builder_heroes=excluded.builder_heroes,
+                 builder_troops=excluded.builder_troops, builder_trophies=excluded.builder_trophies, in_clan=true, left_at=null, updated_at=now()""",
             (p["tag"], p.get("name"), p.get("role") or m.get("role"), p.get("townHallLevel"),
              p.get("townHallWeaponLevel"), p.get("expLevel"), p.get("trophies"), p.get("bestTrophies"),
              p.get("warStars"), p.get("attackWins"), p.get("defenseWins"), p.get("donations"),
              p.get("donationsReceived"), league.get("name"), icon(league, "small"), p.get("builderHallLevel"),
              p.get("clanCapitalContributions"), p.get("warPreference"),
-             json.dumps(heroes), json.dumps(troops), json.dumps(spells), json.dumps(equip)),
+             json.dumps(heroes), json.dumps(troops), json.dumps(spells), json.dumps(equip),
+             clan["tag"], clan.get("name"), json.dumps(bh), json.dumps(bt), p.get("builderBaseTrophies")),
         )
         cur.execute(
             """insert into player_snapshots (player_tag, snap_date, th_level, exp_level, trophies, war_stars,
@@ -472,10 +483,7 @@ def collect_players(api: CocApi, cur, clan: dict) -> str:
              sum(s["level"] or 0 for s in spells), p.get("donations")),
         )
         time.sleep(0.05)
-    if tags:
-        cur.execute("update players set in_clan = false, left_at = coalesce(left_at, now()) "
-                    "where in_clan and not (tag = any(%s))", (tags,))
-    return f"{len(tags)} jogadores atualizados"
+    return tags
 
 
 def needs_full(cur) -> bool:
@@ -489,8 +497,16 @@ def needs_full(cur) -> bool:
 
 # ---------------------------------------------------------------------------
 
+def clan_tags() -> list[str]:
+    raw = os.getenv("CLAN_TAGS") or ",".join(filter(None, [os.getenv("CLAN_TAG"), os.getenv("CLAN_TAG_2")]))
+    tags = [norm_tag(t) for t in raw.replace(";", ",").split(",") if t.strip()]
+    if not tags:
+        sys.exit("Defina CLAN_TAGS (ex: #AAA,#BBB).")
+    return list(dict.fromkeys(tags))
+
+
 def main() -> None:
-    clan_tag = norm_tag(os.getenv("CLAN_TAG") or sys.exit("Defina CLAN_TAG."))
+    tags = clan_tags()
     base = os.getenv("COC_API_BASE") or "https://api.clashofclans.com/v1"
     api = CocApi(get_api_token(), base)
     conn = connect()
@@ -502,22 +518,31 @@ def main() -> None:
             run_id = cur.fetchone()[0]
         conn.commit()
 
-        msgs = []
+        msgs, all_members, players_ok = [], [], True
         try:
             with conn.cursor() as cur:
-                clan = collect_clan(api, cur, clan_tag)
-                msgs.append(f"clã {clan.get('name')}")
-                conn.commit()
-                for step in (collect_current_war, collect_cwl, reconcile_warlog):
-                    try:
-                        msgs.append(step(api, cur, clan_tag))
-                    except Exception as e:  # um passo falhar não derruba os outros
-                        conn.rollback()
-                        msgs.append(f"{step.__name__}: falhou ({e})")
-                    else:
+                for pos, clan_tag in enumerate(tags):
+                    clan = collect_clan(api, cur, clan_tag, pos)
+                    msgs.append(f"[{clan.get('name')}]")
+                    conn.commit()
+                    for step in (collect_current_war, collect_cwl, reconcile_warlog):
+                        try:
+                            msgs.append(step(api, cur, clan_tag))
+                        except Exception as e:  # um passo falhar não derruba os outros
+                            conn.rollback()
+                            msgs.append(f"{step.__name__}: falhou ({e})")
+                        else:
+                            conn.commit()
+                    if full:
+                        got = collect_players(api, cur, clan)
+                        players_ok = players_ok and bool(got)
+                        all_members += got
+                        msgs.append(f"{len(got)} jogadores")
                         conn.commit()
-                if full:
-                    msgs.append(collect_players(api, cur, clan))
+                # quem não está em nenhum dos clãs acompanhados vira "fora do clã"
+                if full and players_ok and all_members:
+                    cur.execute("update players set in_clan = false, left_at = coalesce(left_at, now()) "
+                                "where in_clan and not (tag = any(%s))", (all_members,))
                 cur.execute("update collector_runs set finished_at = now(), ok = true, message = %s where id = %s",
                             (" · ".join(msgs), run_id))
             conn.commit()

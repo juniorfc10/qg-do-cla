@@ -45,6 +45,8 @@ export const HERO_LABEL = {
   "Grand Warden": "Grande Guardião",
   "Royal Champion": "Campeã Real",
   "Minion Prince": "Príncipe Servo",
+  "Battle Machine": "Máquina de Batalha",
+  "Battle Copter": "Helicóptero de Batalha",
 };
 export const HERO_SHORT = {
   "Barbarian King": "RB", "Archer Queen": "RA", "Grand Warden": "GG", "Royal Champion": "CR", "Minion Prince": "PS",

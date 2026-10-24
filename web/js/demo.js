@@ -25,6 +25,18 @@ const TROOPS = ["Barbarian", "Archer", "Giant", "Goblin", "Wall Breaker", "Ballo
 const SPELLS = ["Lightning Spell", "Healing Spell", "Rage Spell", "Jump Spell", "Freeze Spell", "Clone Spell", "Invisibility Spell",
   "Recall Spell", "Poison Spell", "Earthquake Spell", "Haste Spell", "Skeleton Spell", "Bat Spell"];
 
+const SIEGE = ["Wall Wrecker", "Battle Blimp", "Stone Slammer", "Siege Barracks", "Log Launcher", "Flame Flinger", "Battle Drill"];
+const PETS = ["L.A.S.S.I", "Electro Owl", "Mighty Yak", "Unicorn", "Frosty", "Diggy", "Poison Lizard", "Phoenix", "Spirit Fox", "Angry Jelly"];
+const EQUIP = ["Barbarian Puppet", "Rage Vial", "Earthquake Boots", "Giant Gauntlet", "Archer Puppet", "Invisibility Vial", "Giant Arrow",
+  "Frozen Arrow", "Eternal Tome", "Life Gem", "Rage Gem", "Healing Tome", "Royal Gem", "Seeking Shield", "Haste Vial", "Spiky Ball"];
+const BH_HEROES = [["Battle Machine", 5], ["Battle Copter", 10]];
+const BH_TROOPS = ["Raged Barbarian", "Sneaky Archer", "Boxer Giant", "Beta Minion", "Bomber", "Baby Dragon", "Cannon Cart",
+  "Night Witch", "Drop Ship", "Power P.E.K.K.A", "Hog Glider", "Electrofire Wizard"];
+const CLANS = [
+  { tag: "#2QG0CLA9", name: "QG Brasil", clan_level: 21, war_league: "Cristal I", war_wins: 412, war_losses: 133, war_ties: 9, war_win_streak: 4, position: 0 },
+  { tag: "#9QG2ACAD", name: "QG Academia", clan_level: 12, war_league: "Ouro II", war_wins: 96, war_losses: 61, war_ties: 3, war_win_streak: 1, position: 1 },
+];
+
 const tag = (r) => "#" + Array.from({ length: 8 }, () => "0289PYLQGRJCUV"[Math.floor(r() * 14)]).join("");
 
 function build() {
@@ -50,6 +62,19 @@ function build() {
       const max = Math.max(2, Math.round(thl * 0.45));
       return { name: s, level: Math.max(1, Math.round(max * Math.min(1, fill + 0.1))), max };
     });
+    if (thl >= 12) SIEGE.slice(0, Math.min(SIEGE.length, thl - 10)).forEach((t) => troops.push({ name: t, level: Math.max(1, Math.round(4 * fill)), max: 4 }));
+    if (thl >= 14) PETS.slice(0, Math.min(PETS.length, (thl - 13) * 3)).forEach((t) => troops.push({ name: t, level: Math.max(1, Math.round(10 * fill)), max: 10 }));
+    const equipment = thl >= 8 ? EQUIP.slice(0, Math.min(EQUIP.length, thl - 4)).map((e, k) => {
+      const max = k % 3 === 0 ? 27 : 18;
+      return { name: e, level: Math.max(1, Math.round(max * Math.min(1, fill - 0.1 + r() * 0.2))), max };
+    }) : [];
+    const bhl = Math.min(10, Math.max(4, thl - 6));
+    const builder_heroes = BH_HEROES.filter(([, need]) => bhl >= need).map(([hn]) => {
+      const max = hn === "Battle Machine" ? 35 : 35;
+      return { name: hn, level: Math.max(1, Math.round(max * Math.min(1, fill * (bhl / 10)))), max };
+    });
+    const builder_troops = BH_TROOPS.slice(0, bhl + 2).map((t) => ({ name: t, level: Math.max(1, Math.round(18 * Math.min(1, fill * (bhl / 10)))), max: 18 }));
+    const C = i < 22 ? CLANS[0] : CLANS[1];
     const trophies = Math.round(1800 + thl * 260 + (r() - 0.5) * 900);
     return {
       tag: tag(r), name, role: roles[i] || "member", th_level: thl, th_weapon: thl >= 12 ? 1 + Math.floor(r() * 5) : null,
@@ -57,8 +82,9 @@ function build() {
       war_stars: Math.round(200 + thl * 60 + r() * 900), attack_wins: Math.round(r() * 120), defense_wins: Math.round(r() * 20),
       donations: Math.round(r() * 2500), donations_received: Math.round(r() * 1800),
       league_name: thl >= 15 ? "Legend League" : thl >= 13 ? "Titan League I" : "Champion League II", league_icon: null,
-      builder_hall: Math.min(10, Math.max(4, thl - 6)), capital_contributions: Math.round(r() * 400000),
-      war_preference: r() > 0.12 ? "in" : "out", heroes, troops, spells, equipment: [], in_clan: true,
+      builder_hall: bhl, builder_trophies: Math.round(1500 + bhl * 350 + r() * 600), builder_heroes, builder_troops,
+      capital_contributions: Math.round(r() * 400000), clan_tag: C.tag, clan_name: C.name,
+      war_preference: r() > 0.12 ? "in" : "out", heroes, troops, spells, equipment, in_clan: true,
       skill: 0.35 + r() * 0.6, updated_at: new Date(now - 2 * 36e5).toISOString(),
     };
   });
@@ -82,10 +108,11 @@ function build() {
   }
 
   const wars = [], members = [], attacks = [];
-  const clanTag = "#2QG0CLA9";
-  function makeWar(id, type, start, size, apm, state, extra = {}) {
-    const roster = players.filter((p, i) => (state === "warEnded" && !p.in_clan ? i % 2 === 0 : p.in_clan) && p.war_preference === "in")
+  function makeWar(C, id, type, start, size, apm, state, extra = {}) {
+    const clanTag = C.tag;
+    const roster = players.filter((p, i) => p.clan_tag === clanTag && (state === "warEnded" && !p.in_clan ? i % 2 === 0 : p.in_clan) && p.war_preference === "in")
       .sort(() => r() - 0.5).slice(0, size).sort((a, b) => b.th_level - a.th_level || b.exp_level - a.exp_level);
+    size = roster.length;
     const oppTh = roster.map((p) => Math.max(9, Math.min(17, p.th_level + Math.round((r() - 0.45) * 2))));
     const opp = oppTh.map((thl, i) => ({ tag: tag(r), th: thl, pos: i + 1 }));
     roster.forEach((p, i) => members.push({ war_id: id, player_tag: p.tag, side: "clan", name: p.name, th_level: p.th_level, map_position: i + 1, attacks_used: 0 }));
@@ -136,7 +163,7 @@ function build() {
     wars.push({
       id, war_type: type, type_confirmed: true, state, team_size: size, attacks_per_member: apm,
       preparation_start: new Date(start - 23 * 36e5).toISOString(), start_time: startD.toISOString(),
-      end_time: new Date(start + 24 * 36e5).toISOString(), clan_tag: clanTag, clan_name: "QG Brasil",
+      end_time: new Date(start + 24 * 36e5).toISOString(), clan_tag: clanTag, clan_name: C.name,
       clan_stars: ours.stars, clan_destruction: cd, clan_attacks: ours.attacks,
       opponent_tag: tag(r), opponent_name: OPP[wars.length % OPP.length], opponent_badge: null,
       opponent_stars: theirs.stars, opponent_destruction: od, opponent_attacks: theirs.attacks, result, ...extra,
@@ -150,26 +177,26 @@ function build() {
   for (let t = now - 70 * day; t < now - 1.2 * day; t += (2.2 + r()) * day) {
     const inCwl = (t >= cwlStart - day && t < cwlStart + 9 * day) || (t >= prevCwl - day && t < prevCwl + 9 * day);
     if (inCwl) continue;
-    makeWar(`demo-n${n++}`, r() < 0.22 ? "friendly" : "normal", t, r() < 0.3 ? 20 : 15, 2, "warEnded");
+    makeWar(CLANS[0], `demo-n${n++}`, r() < 0.22 ? "friendly" : "normal", t, r() < 0.3 ? 20 : 15, 2, "warEnded");
   }
   for (const [base, season] of [[prevCwl, "prev"], [cwlStart, "cur"]]) {
     for (let i = 0; i < 7; i++) {
       const t = base + i * day;
       if (t > now - 3 * 36e5) break;
       const s = new Date(base).toISOString().slice(0, 7);
-      makeWar(`demo-cwl-${season}-${i}`, "cwl", t, 15, 1, "warEnded", { cwl_season: s, cwl_round: i + 1 });
+      makeWar(CLANS[0], `demo-cwl-${season}-${i}`, "cwl", t, 15, 1, "warEnded", { cwl_season: s, cwl_round: i + 1 });
+      makeWar(CLANS[1], `demo-cwl2-${season}-${i}`, "cwl", t, 8, 1, "warEnded", { cwl_season: s, cwl_round: i + 1 });
     }
   }
-  makeWar("demo-live", "normal", now - 9 * 36e5, 15, 2, "inWar");
+  for (let t = now - 60 * day, k = 0; t < now - 1.5 * day; t += (3.5 + r() * 2) * day, k++) {
+    makeWar(CLANS[1], `demo-s${k}`, r() < 0.35 ? "friendly" : "normal", t, 8, 2, "warEnded");
+  }
+  makeWar(CLANS[0], "demo-live", "normal", now - 9 * 36e5, 15, 2, "inWar");
   wars.sort((a, b) => new Date(b.start_time) - new Date(a.start_time));
 
-  const inClan = players.filter((p) => p.in_clan);
-  const clan = {
-    tag: clanTag, name: "QG Brasil", description: "Clã de demonstração", badge_url: null, clan_level: 21, members: inClan.length,
-    war_league: "Cristal I", capital_league: "Mestre II", war_wins: 412, war_losses: 133, war_ties: 9, war_win_streak: 4,
-    is_war_log_public: true, clan_points: 48211, updated_at: new Date(now - 36e5 * 0.6).toISOString(),
-  };
-  return { clan, players, snapshots, wars, members, attacks };
+  const clans = CLANS.map((C) => ({ ...C, description: "Clã de demonstração", badge_url: null, is_war_log_public: true,
+    members: players.filter((p) => p.in_clan && p.clan_tag === C.tag).length, updated_at: new Date(now - 36e5 * 0.6).toISOString() }));
+  return { clans, players, snapshots, wars, members, attacks };
 }
 
 export function demoBackend() {
@@ -182,8 +209,8 @@ export function demoBackend() {
   const access = [{ email: "voce@exemplo.com", is_admin: true, created_at: new Date().toISOString() },
     { email: "colider@exemplo.com", is_admin: false, created_at: new Date().toISOString() }];
 
-  const inRange = (w, from, to, types) =>
-    (!types?.length || types.includes(w.war_type)) &&
+  const inRange = (w, from, to, types, clan) =>
+    (!clan || w.clan_tag === clan) && (!types?.length || types.includes(w.war_type)) &&
     (!from || new Date(w.start_time) >= new Date(from)) && (!to || new Date(w.start_time) < new Date(to));
 
   return {
@@ -195,15 +222,15 @@ export function demoBackend() {
     logout: async () => {},
     me: () => delay({ email: "voce@exemplo.com", member: true, admin: true }),
 
-    clan: () => delay(D.clan),
-    lastRun: () => delay({ finished_at: D.clan.updated_at, ok: true }),
-    players: ({ all = false } = {}) => delay(D.players.filter((p) => all || p.in_clan).sort((a, b) => b.th_level - a.th_level || b.exp_level - a.exp_level)),
+    clans: () => delay(D.clans),
+    lastRun: () => delay({ finished_at: D.clans[0].updated_at, ok: true }),
+    players: ({ all = false, clan } = {}) => delay(D.players.filter((p) => (all || p.in_clan) && (!clan || p.clan_tag === clan)).sort((a, b) => b.th_level - a.th_level || b.exp_level - a.exp_level)),
     player: (t) => delay(D.players.find((p) => p.tag === t) || null),
     snapshots: (t) => delay(D.snapshots.get(t) || []),
-    wars: ({ from, to, types, limit = 500 } = {}) => delay(D.wars.filter((w) => inRange(w, from, to, types)).slice(0, limit)),
+    wars: ({ from, to, types, clan, limit = 500 } = {}) => delay(D.wars.filter((w) => inRange(w, from, to, types, clan)).slice(0, limit)),
     war: (id) => delay({ war: D.wars.find((w) => w.id === id) || null, members: D.members.filter((m) => m.war_id === id), attacks: D.attacks.filter((a) => a.war_id === id) }),
-    warStats: ({ from, to, types }) => {
-      const ws = D.wars.filter((w) => inRange(w, from, to, types) && ["inWar", "warEnded"].includes(w.state));
+    warStats: ({ from, to, types, clan }) => {
+      const ws = D.wars.filter((w) => inRange(w, from, to, types, clan) && ["inWar", "warEnded"].includes(w.state));
       const ids = new Set(ws.map((w) => w.id));
       return delay(playerStats(ws, D.members.filter((m) => ids.has(m.war_id)), D.attacks.filter((a) => ids.has(a.war_id)), D.players));
     },
@@ -213,6 +240,7 @@ export function demoBackend() {
       return delay({
         attacks: D.attacks.filter((a) => a.side === "clan" && a.attacker_tag === t).map(wrap),
         defs: D.attacks.filter((a) => a.side === "opponent" && a.defender_tag === t).map(wrap),
+        parts: D.members.filter((m) => m.side === "clan" && m.player_tag === t).map(wrap),
       });
     },
 
