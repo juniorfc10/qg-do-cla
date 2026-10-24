@@ -80,7 +80,10 @@ export async function overview(view, { clan, clans, clanTag }) {
   const sum = warSummary(wars30, stats);
   const dist = thDistribution(players);
   const avgTh = players.length ? players.reduce((a, p) => a + p.th_level, 0) / players.length : null;
-  const top = stats.filter((s) => s.attacks_used >= 3 && s.in_clan).slice(0, 5);
+  // destaques: exige 3+ ataques quando há histórico; no começo da coleta aceita menos
+  const minAtk = stats.some((s) => s.attacks_used >= 3) ? 3 : 1;
+  const top = stats.filter((s) => s.attacks_used >= minAtk && s.in_clan)
+    .sort((a, b) => (b.avg_stars ?? 0) - (a.avg_stars ?? 0) || b.stars - a.stars || (b.avg_destruction ?? 0) - (a.avg_destruction ?? 0)).slice(0, 5);
 
   view.innerHTML = `
   <div class="stack">
