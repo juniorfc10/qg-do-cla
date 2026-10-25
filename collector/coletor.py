@@ -202,17 +202,22 @@ class CocApi:
     def __init__(self, token: str, base: str):
         self.base = base.rstrip("/")
         self.falhas = 0
+        self.puladas = 0
+        self.inicio = time.monotonic()
+        self.orcamento = float(os.getenv("COC_TIME_BUDGET", "200"))
         self.s = requests.Session()
         self.s.headers.update({"Authorization": f"Bearer {token}", "Accept": "application/json", **UA})
 
     def get(self, path: str) -> tuple[int, dict]:
-        if self.falhas >= 8:
-            raise RuntimeError("API da Supercell sem responder (muitas tentativas sem resposta); coleta interrompida")
+        # Com a API lenta, cada coleta tem um limite de tempo: o que não deu para buscar fica para a próxima
+        if time.monotonic() - self.inicio > self.orcamento:
+            self.puladas += 1
+            return 0, {}
         # A API da Supercell às vezes demora ou cai por alguns segundos: tenta de novo em vez de derrubar a coleta
         status = 0
-        for attempt in range(4):
+        for attempt in range(2):
             try:
-                r = self.s.get(f"{self.base}{path}", timeout=(8, 15))
+                r = self.s.get(f"{self.base}{path}", timeout=(6, 12))
             except requests.RequestException as e:
                 self.falhas += 1
                 print(f"::warning title=API lenta::{path.split('?')[0]} sem resposta ({type(e).__name__}), tentativa {attempt + 1}", flush=True)
@@ -570,10 +575,10 @@ def collect_players(api: CocApi, cur, clan: dict) -> list[str]:
     today = datetime.now(UTC).date()
     tags = []
     for m in members:
+        tags.append(m["tag"])  # está no clã mesmo se a API não devolver o perfil agora
         code, p = api.get(f"/players/{enc(m['tag'])}")
         if code != 200:
             continue
-        tags.append(p["tag"])
         heroes, troops, spells = home(p.get("heroes")), home(p.get("troops")), home(p.get("spells"))
         equip = [{"name": e.get("name"), "level": e.get("level"), "max": e.get("maxLevel")}
                  for e in p.get("heroEquipment") or [] if e.get("village", "home") == "home"]
@@ -753,7 +758,7 @@ def main() -> None:
                         conn.rollback()
                         msgs.append(f"capital: falhou ({e})")
                     conn.commit()
-                    for step in (collect_current_war, collect_cwl, reconcile_warlog, collect_raids):
+                    for step in (collect_raids, collect_current_war, collect_cwl, reconcile_warlog):
                         try:
                             msgs.append(step(api, cur, clan_tag))
                         except Exception as e:  # um passo falhar não derruba os outros
@@ -771,6 +776,9 @@ def main() -> None:
                 if full and players_ok and all_members:
                     cur.execute("update players set in_clan = false, left_at = coalesce(left_at, now()) "
                                 "where in_clan and not (tag = any(%s))", (all_members,))
+                if api.falhas or api.puladas:
+                    msgs.append(f"API lenta: {api.falhas} chamada(s) sem resposta, {api.puladas} adiada(s)")
+                    print(f"::warning title=API lenta::{api.falhas} chamada(s) sem resposta, {api.puladas} adiada(s) para a próxima coleta", flush=True)
                 cur.execute("update collector_runs set finished_at = now(), ok = %s, message = %s where id = %s",
                             (not failed, " · ".join(msgs), run_id))
             conn.commit()
