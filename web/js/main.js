@@ -80,7 +80,7 @@ function shell() {
           <button data-clan="all" class="${clanSel === "all" ? "on" : ""}">Ambos</button>
         </div>` : ""}
         <div class="updated">
-          <span>Atualizado ${esc(ago(lastRun?.finished_at))}</span>
+          <button class="refresh" data-act="refresh" title="Buscar dados novos do jogo agora">Atualizado ${esc(ago(lastRun?.finished_at))} <span aria-hidden="true">⟳</span></button>
           <button class="icon-btn mobile-only" data-act="theme" aria-label="Trocar tema" style="width:36px;height:36px">${themeIcon}</button>
           <a class="user" href="#/conta" title="Minha conta"><div class="avatar">${initial}</div><div>${esc(me?.email?.split("@")[0] || "")}<small>${me?.admin ? "Admin" : "Membro"}</small></div></a>
           <a class="icon-btn mobile-only" href="#/conta" aria-label="Minha conta" style="width:36px;height:36px"><div class="avatar" style="width:30px;height:30px;font-size:12px">${initial}</div></a>
@@ -149,8 +149,32 @@ document.addEventListener("click", async (e) => {
     return;
   }
   if (act === "theme") { toggleTheme(); return; }
+  if (act === "refresh") { refreshNow(); return; }
   if (act === "logout") { await api.logout(); me = null; location.hash = "#/"; route(); }
 });
+
+// Atualização: o botão pede uma coleta na hora; com o app aberto, confere a cada 2 min se chegou dado novo
+let waiting = null;
+async function checkNewData() {
+  if (!me) return;
+  const r = await api.lastRun().catch(() => null);
+  if (r?.finished_at && r.finished_at !== lastRun?.finished_at) {
+    lastRun = r;
+    if (waiting) { clearInterval(waiting); waiting = null; toast("Dados atualizados"); }
+    const y = scrollY; await route(); scrollTo(0, y);
+  }
+}
+async function refreshNow() {
+  try {
+    const r = await api.refreshNow();
+    if (r && r.ok === false) { toast(`Já pedido há pouco. Tente em ${Math.ceil((r.espera_seg || 60) / 60)} min.`); return; }
+    toast("Buscando no jogo… leva uns 2 min");
+    clearInterval(waiting); let n = 0;
+    waiting = setInterval(() => { if (++n > 15) { clearInterval(waiting); waiting = null; } checkNewData(); }, 20000);
+  } catch (e) { toast("Não deu: " + e.message); }
+}
+setInterval(() => { if (!document.hidden) checkNewData(); }, 120000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) checkNewData(); });
 
 window.addEventListener("hashchange", route);
 document.title = APP;

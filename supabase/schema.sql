@@ -623,3 +623,81 @@ grant execute on function is_admin()  to authenticated;
 -- =====================================================================
 -- insert into members_access (email, is_admin) values ('seu-email@gmail.com', true)
 --   on conflict (email) do update set is_admin = true;
+
+-- =====================================================================
+-- Disparo do coletor pelo próprio banco (o agendamento do GitHub atrasa
+-- e pula execuções). O pg_cron confere a cada 5 min e chama o GitHub:
+--   raides de fim de semana e jogos do clã: a cada 20 min
+--   resto do tempo: de hora em hora
+-- Precisa do token do GitHub guardado no Vault com o nome 'github_token'.
+-- =====================================================================
+create extension if not exists pg_cron;
+create extension if not exists pg_net with schema extensions;
+
+create table if not exists coletor_disparos (
+  id      bigserial primary key,
+  at      timestamptz not null default now(),
+  origem  text,
+  req_id  bigint
+);
+alter table coletor_disparos enable row level security;
+
+create or replace function public.qg_evento_ativo(p_now timestamptz default now()) returns text
+language sql stable as $$
+  select case
+    -- jogos do clã: dia 22 08:00 UTC até dia 28 08:00 UTC (+3 h de folga)
+    when p_now >= make_timestamptz(extract(year from p_now at time zone 'UTC')::int, extract(month from p_now at time zone 'UTC')::int, 22, 5, 0, 0, 'UTC')
+     and p_now <= make_timestamptz(extract(year from p_now at time zone 'UTC')::int, extract(month from p_now at time zone 'UTC')::int, 28, 11, 0, 0, 'UTC') then 'jogos'
+    -- raides: sexta 07:00 UTC até segunda 07:00 UTC
+    when extract(isodow from p_now at time zone 'UTC') in (6, 7)
+      or (extract(isodow from p_now at time zone 'UTC') = 5 and extract(hour from p_now at time zone 'UTC') >= 7)
+      or (extract(isodow from p_now at time zone 'UTC') = 1 and extract(hour from p_now at time zone 'UTC') < 8) then 'raides'
+    else null end
+$$;
+
+create or replace function public.qg_disparar_coletor(p_origem text default 'agenda') returns bigint
+language plpgsql security definer set search_path = public, extensions as $$
+declare tok text; rid bigint;
+begin
+  select decrypted_secret into tok from vault.decrypted_secrets where name = 'github_token' limit 1;
+  if tok is null then raise exception 'Falta o token do GitHub no Vault (github_token)'; end if;
+  select net.http_post(
+    url := 'https://api.github.com/repos/juniorfc10/qg-do-cla/actions/workflows/coletor.yml/dispatches',
+    headers := jsonb_build_object('Authorization', 'Bearer ' || tok, 'Accept', 'application/vnd.github+json',
+                                  'User-Agent', 'qg-do-cla', 'X-GitHub-Api-Version', '2022-11-28'),
+    body := jsonb_build_object('ref', 'main')) into rid;
+  insert into coletor_disparos (origem, req_id) values (p_origem, rid);
+  return rid;
+end $$;
+revoke all on function public.qg_disparar_coletor(text) from public, anon, authenticated;
+
+create or replace function public.qg_coletor_tick() returns text
+language plpgsql security definer set search_path = public, vault as $$
+declare ev text := qg_evento_ativo(); passo interval; ultimo timestamptz;
+begin
+  if not exists (select 1 from vault.secrets where name = 'github_token') then return 'sem token'; end if;
+  passo := case when ev is null then interval '60 minutes' else interval '20 minutes' end;
+  select max(at) into ultimo from coletor_disparos;
+  if ultimo is not null and ultimo > now() - passo + interval '2 minutes' then return 'cedo'; end if;
+  perform qg_disparar_coletor(coalesce(ev, 'agenda'));
+  return 'disparado ' || coalesce(ev, 'normal');
+end $$;
+revoke all on function public.qg_coletor_tick() from public, anon, authenticated;
+
+-- Botão "Atualizar agora" do app: qualquer membro, no máximo uma vez a cada 5 min para o clã todo
+create or replace function public.qg_atualizar_agora() returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare ultimo timestamptz;
+begin
+  if not is_member() then raise exception 'sem acesso'; end if;
+  select max(at) into ultimo from coletor_disparos;
+  if ultimo > now() - interval '5 minutes' then
+    return jsonb_build_object('ok', false, 'espera_seg', ceil(extract(epoch from (ultimo + interval '5 minutes' - now()))));
+  end if;
+  perform qg_disparar_coletor('botao');
+  return jsonb_build_object('ok', true);
+end $$;
+revoke all on function public.qg_atualizar_agora() from public, anon;
+grant execute on function public.qg_atualizar_agora() to authenticated;
+
+select cron.schedule('qg-coletor', '*/5 * * * *', $$select public.qg_coletor_tick()$$);

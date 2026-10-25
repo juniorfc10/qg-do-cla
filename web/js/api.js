@@ -143,6 +143,7 @@ const supabaseBackend = {
 
   // ---------- dados ----------
   clans() { return rest("clan?select=*&order=position.asc.nullslast,name.asc"); },
+  refreshNow() { return rest("rpc/qg_atualizar_agora", { method: "POST", body: {} }); },
   async lastRun() { return (await rest("collector_runs?select=*&ok=eq.true&order=finished_at.desc&limit=1"))?.[0] || null; },
   players({ all = false, clan } = {}) {
     return rest(`players?select=*${all ? "" : "&in_clan=eq.true"}${clan ? `&clan_tag=eq.${q(clan)}` : ""}&order=th_level.desc,exp_level.desc`);
