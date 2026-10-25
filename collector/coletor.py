@@ -197,7 +197,7 @@ class CocApi:
                 r = self.s.get(f"{self.base}{path}", timeout=(8, 15))
             except requests.RequestException as e:
                 self.falhas += 1
-                print(f"aviso: {path} sem resposta ({type(e).__name__}), tentativa {attempt + 1}", flush=True)
+                print(f"::warning title=API lenta::{path.split('?')[0]} sem resposta ({type(e).__name__}), tentativa {attempt + 1}", flush=True)
                 time.sleep(2 * (attempt + 1))
                 continue
             status = r.status_code
