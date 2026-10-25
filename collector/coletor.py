@@ -728,6 +728,7 @@ def main() -> None:
     tags = clan_tags()
     base = PROXY_BASE if PROXY_MODE else (os.getenv("COC_API_BASE") or "https://api.clashofclans.com/v1")
     api = CocApi(get_api_token(), base)
+    print(f"::notice title=API::{base}", flush=True)
     conn = connect()
     with conn:
         with conn.cursor() as cur:
