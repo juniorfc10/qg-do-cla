@@ -39,7 +39,8 @@ KEY_NAME = "qg-do-cla-coletor"
 PROXY_BASE = "https://cocproxy.royaleapi.dev/v1"
 PROXY_IP = "45.79.218.79"
 PROXY_KEY_NAME = "qg-do-cla-proxy"
-PROXY_MODE = os.getenv("COC_VIA_PROXY") == "1" or "royaleapi" in (os.getenv("COC_API_BASE") or "")
+# Padrão: proxy da RoyaleAPI (IP fixo, chave fixa). COC_DIRECT=1 volta para a API direta.
+PROXY_MODE = os.getenv("COC_DIRECT") != "1"
 UA = {"User-Agent": "qg-do-cla-coletor/1.0"}
 
 
