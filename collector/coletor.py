@@ -183,20 +183,30 @@ def get_api_token() -> str:
 class CocApi:
     def __init__(self, token: str, base: str):
         self.base = base.rstrip("/")
+        self.falhas = 0
         self.s = requests.Session()
         self.s.headers.update({"Authorization": f"Bearer {token}", "Accept": "application/json", **UA})
 
     def get(self, path: str) -> tuple[int, dict]:
+        # A API da Supercell às vezes demora ou cai por alguns segundos: tenta de novo em vez de derrubar a coleta
+        status = 0
         for attempt in range(4):
-            r = self.s.get(f"{self.base}{path}", timeout=25)
-            if r.status_code == 429 or r.status_code >= 500:
+            try:
+                r = self.s.get(f"{self.base}{path}", timeout=(10, 20))
+            except requests.RequestException as e:
+                self.falhas += 1
+                print(f"aviso: {path} sem resposta ({type(e).__name__}), tentativa {attempt + 1}", flush=True)
+                time.sleep(2 * (attempt + 1))
+                continue
+            status = r.status_code
+            if status == 429 or status >= 500:
                 time.sleep(2 ** attempt)
                 continue
             try:
-                return r.status_code, r.json()
+                return status, r.json()
             except ValueError:
-                return r.status_code, {}
-        return r.status_code, {}
+                return status, {}
+        return status, {}
 
 
 # ---------------------------------------------------------------------------
