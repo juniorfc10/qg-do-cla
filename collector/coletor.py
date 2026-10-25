@@ -36,6 +36,10 @@ import requests
 UTC = timezone.utc
 DEV_SITE = "https://developer.clashofclans.com"
 KEY_NAME = "qg-do-cla-coletor"
+PROXY_BASE = "https://cocproxy.royaleapi.dev/v1"
+PROXY_IP = "45.79.218.79"
+PROXY_KEY_NAME = "qg-do-cla-proxy"
+PROXY_MODE = os.getenv("COC_VIA_PROXY") == "1" or "royaleapi" in (os.getenv("COC_API_BASE") or "")
 UA = {"User-Agent": "qg-do-cla-coletor/1.0"}
 
 
@@ -139,12 +143,26 @@ def get_api_token() -> str:
     if r.status_code != 200:
         sys.exit(f"Falha no login do developer.clashofclans.com ({r.status_code}). Confira e-mail e senha.")
 
+    keys = s.post(f"{DEV_SITE}/api/apikey/list", json={}, timeout=20).json().get("keys", [])
+
+    # Pelo proxy da RoyaleAPI o IP é sempre o mesmo: uma chave fixa, sem criar chave nova a cada coleta
+    if PROXY_MODE:
+        for k in keys:
+            if k.get("name") == PROXY_KEY_NAME and PROXY_IP in (k.get("cidrRanges") or []):
+                return k["key"]
+        if len(keys) >= 10:
+            sys.exit("A conta de dev já tem 10 chaves. Apague alguma no site para criar a do proxy.")
+        r = s.post(f"{DEV_SITE}/api/apikey/create", json={"name": PROXY_KEY_NAME, "description": "Coletor via proxy RoyaleAPI",
+                   "cidrRanges": [PROXY_IP], "scopes": ["clash"]}, timeout=20)
+        data = r.json()
+        if r.status_code != 200 or "key" not in data:
+            sys.exit(f"Não consegui criar a chave do proxy: {r.status_code} {data}")
+        return data["key"]["key"]
+
     ip = public_ip() or ip_from_dev_token(r.json().get("temporaryAPIToken"))
     if not ip:
         sys.exit("Não consegui descobrir o IP público desta máquina.")
     log(f"IP desta execução: {ip}")
-
-    keys = s.post(f"{DEV_SITE}/api/apikey/list", json={}, timeout=20).json().get("keys", [])
 
     for k in keys:
         if k.get("name") == KEY_NAME and ip in (k.get("cidrRanges") or []):
@@ -703,7 +721,7 @@ def clan_tags() -> list[str]:
 
 def main() -> None:
     tags = clan_tags()
-    base = os.getenv("COC_API_BASE") or "https://api.clashofclans.com/v1"
+    base = PROXY_BASE if PROXY_MODE else (os.getenv("COC_API_BASE") or "https://api.clashofclans.com/v1")
     api = CocApi(get_api_token(), base)
     conn = connect()
     with conn:

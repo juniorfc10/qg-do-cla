@@ -5,6 +5,10 @@ on:
     - cron: "7 */6 * * *"    # reserva: quem dispara de verdade é o banco (pg_cron), a cada 20-60 min
   workflow_dispatch:          # botão "Run workflow" para rodar na hora
     inputs:
+      via_proxy:
+        description: "Testar pelo proxy da RoyaleAPI"
+        type: boolean
+        default: false
       force_full:
         description: "Forçar coleta completa dos jogadores"
         type: boolean
@@ -38,5 +42,6 @@ jobs:
           COC_PASSWORD: ${{ secrets.COC_PASSWORD }}
           COC_API_TOKEN: ${{ secrets.COC_API_TOKEN }}
           COC_API_BASE: ${{ vars.COC_API_BASE }}
+          COC_VIA_PROXY: ${{ (inputs.via_proxy || vars.COC_VIA_PROXY == '1') && '1' || '0' }}
           FORCE_FULL: ${{ inputs.force_full && '1' || '0' }}
         run: python collector/coletor.py
