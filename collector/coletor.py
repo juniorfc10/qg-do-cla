@@ -188,11 +188,13 @@ class CocApi:
         self.s.headers.update({"Authorization": f"Bearer {token}", "Accept": "application/json", **UA})
 
     def get(self, path: str) -> tuple[int, dict]:
+        if self.falhas >= 8:
+            raise RuntimeError("API da Supercell sem responder (muitas tentativas sem resposta); coleta interrompida")
         # A API da Supercell às vezes demora ou cai por alguns segundos: tenta de novo em vez de derrubar a coleta
         status = 0
         for attempt in range(4):
             try:
-                r = self.s.get(f"{self.base}{path}", timeout=(10, 20))
+                r = self.s.get(f"{self.base}{path}", timeout=(8, 15))
             except requests.RequestException as e:
                 self.falhas += 1
                 print(f"aviso: {path} sem resposta ({type(e).__name__}), tentativa {attempt + 1}", flush=True)
