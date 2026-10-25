@@ -2,7 +2,7 @@ name: Coletor do clã
 
 on:
   schedule:
-    - cron: "7 */4 * * *"    # reserva: quem dispara de verdade é o banco (pg_cron), a cada 20-60 min
+    - cron: "7 */6 * * *"    # reserva: quem dispara de verdade é o banco (pg_cron), a cada 20-60 min
   workflow_dispatch:          # botão "Run workflow" para rodar na hora
     inputs:
       force_full:

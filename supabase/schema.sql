@@ -677,7 +677,8 @@ declare ev text := qg_evento_ativo(); passo interval; ultimo timestamptz;
 begin
   if not exists (select 1 from vault.secrets where name = 'github_token') then return 'sem token'; end if;
   passo := case when ev is null then interval '60 minutes' else interval '20 minutes' end;
-  select max(at) into ultimo from coletor_disparos;
+  -- conta também as coletas que vieram do agendamento reserva do GitHub
+  select greatest((select max(at) from coletor_disparos), (select max(started_at) from collector_runs)) into ultimo;
   if ultimo is not null and ultimo > now() - passo + interval '2 minutes' then return 'cedo'; end if;
   perform qg_disparar_coletor(coalesce(ev, 'agenda'));
   return 'disparado ' || coalesce(ev, 'normal');
