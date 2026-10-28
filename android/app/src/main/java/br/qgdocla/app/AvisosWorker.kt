@@ -39,6 +39,7 @@ class AvisosWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
         val desde = prefs.getString(KEY_DESDE, null) ?: run {
             // primeira vez: começa de agora (não notifica avisos antigos)
             prefs.edit().putString(KEY_DESDE, agoraUtc()).apply()
+            runCatching { GuerraAlarmes.atualizar(ctx) }
             return Result.success()
         }
         return try {
@@ -57,6 +58,7 @@ class AvisosWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
                 notificar(ctx, a.optString("id").hashCode(), a.optString("titulo"), a.optString("descricao"), a.optString("tipo"))
             }
             prefs.edit().putString(KEY_DESDE, ultimo).apply()
+            runCatching { GuerraAlarmes.atualizar(ctx) }   // lembretes de guerra
             Result.success()
         } catch (e: Sessao.Erro) {
             Result.success() // sem login: nada a fazer
@@ -67,7 +69,6 @@ class AvisosWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
 
     companion object {
         private const val KEY_DESDE = "avisos_desde"
-        private const val CANAL = "avisos"
         private const val TRABALHO = "qg-avisos"
 
         private fun agoraUtc(): String = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US)
@@ -77,35 +78,20 @@ class AvisosWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
             val req = PeriodicWorkRequestBuilder<AvisosWorker>(15, TimeUnit.MINUTES)
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .build()
-            WorkManager.getInstance(ctx).enqueueUniquePeriodicWork(TRABALHO, ExistingPeriodicWorkPolicy.KEEP, req)
+            val wm = WorkManager.getInstance(ctx)
+            wm.enqueueUniquePeriodicWork(TRABALHO, ExistingPeriodicWorkPolicy.KEEP, req)
+            // ao abrir o app, confere na hora (agenda os lembretes de guerra já)
+            wm.enqueueUniqueWork("$TRABALHO-agora", androidx.work.ExistingWorkPolicy.REPLACE,
+                androidx.work.OneTimeWorkRequestBuilder<AvisosWorker>()
+                    .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()).build())
         }
 
-        fun criarCanal(ctx: Context) {
-            if (Build.VERSION.SDK_INT >= 26) {
-                val ch = NotificationChannel(CANAL, "Avisos do clã", NotificationManager.IMPORTANCE_DEFAULT)
-                ch.description = "Avisos e eventos publicados pelos admins do QG"
-                ctx.getSystemService(NotificationManager::class.java).createNotificationChannel(ch)
-            }
-        }
+        fun criarCanal(ctx: Context) = Notificacoes.criarCanais(ctx)
 
         private fun notificar(ctx: Context, id: Int, titulo: String, texto: String, tipo: String) {
-            if (Build.VERSION.SDK_INT >= 33 &&
-                ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
-            criarCanal(ctx)
-            val abrir = Intent(ctx, MainActivity::class.java)
-                .setData(Uri.parse(BuildConfig.SITE_URL + "#/eventos"))
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-            val pi = PendingIntent.getActivity(ctx, id, abrir, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-            val rotulo = when (tipo) { "loja" -> "Loja"; "gratis" -> "Grátis"; "evento" -> "Evento"; else -> "Aviso" }
-            val n = NotificationCompat.Builder(ctx, CANAL)
-                .setSmallIcon(R.drawable.ic_notif)
-                .setContentTitle("$rotulo: $titulo")
-                .setContentText(texto.ifBlank { "Toque para ver no QG" })
-                .setStyle(NotificationCompat.BigTextStyle().bigText(texto.ifBlank { "Toque para ver no QG" }))
-                .setContentIntent(pi)
-                .setAutoCancel(true)
-                .build()
-            NotificationManagerCompat.from(ctx).notify(id, n)
+            val rotulo = when (tipo) { "loja" -> "🛒 Loja"; "gratis" -> "🎁 Grátis"; "evento" -> "📅 Evento"; else -> "📢 Aviso" }
+            Notificacoes.mostrar(ctx, id, Notificacoes.CANAL_AVISOS, "$rotulo: $titulo",
+                texto.ifBlank { "Toque para ver no QG 👀" }, "#/eventos", "QG do Clã · Avisos")
         }
     }
 }

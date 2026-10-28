@@ -643,7 +643,7 @@ create table if not exists coletor_disparos (
 alter table coletor_disparos enable row level security;
 
 create or replace function public.qg_evento_ativo(p_now timestamptz default now()) returns text
-language sql stable as $$
+language sql stable security definer set search_path = public as $$
   select case
     -- jogos do clã: dia 22 08:00 UTC até dia 28 08:00 UTC (+3 h de folga)
     when p_now >= make_timestamptz(extract(year from p_now at time zone 'UTC')::int, extract(month from p_now at time zone 'UTC')::int, 22, 5, 0, 0, 'UTC')
@@ -652,6 +652,10 @@ language sql stable as $$
     when extract(isodow from p_now at time zone 'UTC') in (6, 7)
       or (extract(isodow from p_now at time zone 'UTC') = 5 and extract(hour from p_now at time zone 'UTC') >= 7)
       or (extract(isodow from p_now at time zone 'UTC') = 1 and extract(hour from p_now at time zone 'UTC') < 8) then 'raides'
+    -- guerra: da 1 h antes de começar até o fim (lembretes e ataques restantes em dia)
+    when exists (select 1 from wars w where w.state in ('preparation', 'inWar')
+                   and ((w.state = 'preparation' and w.start_time <= p_now + interval '1 hour')
+                     or (w.state = 'inWar' and w.end_time <= p_now + interval '4 hours'))) then 'guerra'
     else null end
 $$;
 

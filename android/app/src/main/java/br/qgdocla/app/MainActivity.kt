@@ -157,6 +157,24 @@ class MainActivity : AppCompatActivity() {
     inner class Ponte {
         @JavascriptInterface
         fun setSession(json: String?) = Sessao.salvarDoSite(applicationContext, json)
+
+        /** true quando a economia de bateria pode atrasar as notificações */
+        @JavascriptInterface
+        fun precisaLiberarBateria(): Boolean {
+            val pm = getSystemService(android.os.PowerManager::class.java) ?: return false
+            return !pm.isIgnoringBatteryOptimizations(packageName)
+        }
+
+        @JavascriptInterface
+        fun liberarBateria() {
+            runOnUiThread {
+                try {
+                    startActivity(Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
+                } catch (_: Exception) {
+                    try { startActivity(Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) } catch (_: Exception) { }
+                }
+            }
+        }
     }
 
     override fun onPause() {

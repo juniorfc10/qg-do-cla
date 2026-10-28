@@ -4,6 +4,7 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
     <application
         android:allowBackup="true"
@@ -31,5 +32,7 @@
                 <data android:scheme="https" android:host="qg-do-cla.vercel.app" />
             </intent-filter>
         </activity>
+        <!-- Lembretes de guerra (início, ataque livre, reta final) -->
+        <receiver android:name=".GuerraReceiver" android:exported="false" />
     </application>
 </manifest>

@@ -86,11 +86,23 @@ function shell() {
           <a class="icon-btn mobile-only" href="#/conta" aria-label="Minha conta" style="width:36px;height:36px"><div class="avatar" style="width:30px;height:30px;font-size:12px">${initial}</div></a>
         </div>
       </div>
+      ${batteryBanner()}
       ${api.isDemo ? `<div class="demo-banner">Modo demonstração — dados fictícios. Ligue o Supabase em <b>config.js</b> para ver o seu clã.</div>` : ""}
       <div id="view">${spinner()}</div>
     </main>
     <nav class="bottom-nav ${NAV.filter(([h]) => me?.admin || !ADMIN_ONLY.test(h)).length > 5 ? "dense" : ""}">${links()}</nav>
   </div>`;
+}
+
+// No app Android: pede para liberar a bateria, senão o celular pode segurar as notificações
+function batteryBanner() {
+  try {
+    if (!window.QGNative?.precisaLiberarBateria?.() || localStorage.getItem("qg.bateria") === "nao") return "";
+  } catch { return ""; }
+  return `<div class="demo-banner" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+    <span>🔔 Para os avisos e lembretes de guerra chegarem com o app fechado, libere o QG na economia de bateria.</span>
+    <button class="btn sm primary" data-act="bateria">Liberar</button>
+    <button class="btn sm ghost" data-act="bateria-nao">Agora não</button></div>`;
 }
 
 async function route() {
@@ -165,6 +177,8 @@ document.addEventListener("click", async (e) => {
   }
   if (act === "theme") { toggleTheme(); return; }
   if (act === "refresh") { refreshNow(); return; }
+  if (act === "bateria") { window.QGNative?.liberarBateria?.(); return; }
+  if (act === "bateria-nao") { try { localStorage.setItem("qg.bateria", "nao"); } catch { /* */ } route(); return; }
   if (act === "logout") { await api.logout(); me = null; location.hash = "#/"; route(); }
 });
 
