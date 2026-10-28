@@ -756,7 +756,13 @@ language plpgsql security definer set search_path = public, extensions, auth as 
 declare v_id uuid := gen_random_uuid(); v_email text;
 begin
   if not is_admin() then raise exception 'Só admins podem criar acessos'; end if;
-  if coalesce(trim(p_nome), '') = '' then raise exception 'Informe o nome ou apelido da pessoa'; end if;
+  if nullif(trim(p_player_tag), '') is not null then
+    if exists (select 1 from members_access where player_tag = trim(p_player_tag)) then
+      raise exception 'Essa vila já tem acesso. Use "Novo link" na lista de usuários.';
+    end if;
+    select name into p_nome from players where tag = trim(p_player_tag);
+  end if;
+  p_nome := coalesce(nullif(trim(p_nome), ''), 'Convidado');
   v_email := 'm-' || lower(substr(replace(v_id::text, '-', ''), 1, 12)) || '@qg-do-cla.app';
   insert into auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
                           raw_app_meta_data, raw_user_meta_data, created_at, updated_at,
@@ -801,6 +807,34 @@ begin
   end if;
   return _novo_codigo(v_email);
 end $$;
+
+-- Quem entrou por link sem vila escolhe quem é (vilas do clã que ainda não têm dono)
+create or replace function unclaimed_players()
+returns table (tag text, name text, th_level int, clan_name text, role text)
+language sql stable security definer set search_path = public as $$
+  select p.tag, p.name, p.th_level, p.clan_name, p.role from players p
+  where is_member() and p.in_clan and not exists (select 1 from members_access m where m.player_tag = p.tag)
+  order by p.clan_name, p.name;
+$$;
+
+create or replace function claim_my_village(p_tag text) returns text
+language plpgsql security definer set search_path = public as $$
+declare v_email text := lower(coalesce(auth.jwt() ->> 'email', '')); v_nome text;
+begin
+  if not is_member() then raise exception 'sem acesso'; end if;
+  if exists (select 1 from members_access where lower(email) = v_email and player_tag is not null) then
+    raise exception 'Sua conta já está ligada a uma vila. Peça a um admin para trocar.';
+  end if;
+  select name into v_nome from players where tag = p_tag and in_clan;
+  if v_nome is null then raise exception 'Essa vila não está nos clãs do QG'; end if;
+  if exists (select 1 from members_access where player_tag = p_tag) then raise exception 'Essa vila já foi escolhida por outra pessoa'; end if;
+  update members_access set player_tag = p_tag, nome = v_nome where lower(email) = v_email;
+  return v_nome;
+end $$;
+revoke all on function unclaimed_players() from public, anon;
+revoke all on function claim_my_village(text) from public, anon;
+grant execute on function unclaimed_players() to authenticated;
+grant execute on function claim_my_village(text) to authenticated;
 
 -- Usado só pela função "entrar" (service role)
 create or replace function use_access_code(p_code text) returns text

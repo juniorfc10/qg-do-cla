@@ -243,6 +243,8 @@ const supabaseBackend = {
   adminCreateLink({ nome, isAdmin, playerTag }) { return rest("rpc/admin_create_link", { method: "POST", body: { p_nome: nome, p_is_admin: !!isAdmin, p_player_tag: playerTag || null } }); },
   adminNewLink(email) { return rest("rpc/admin_new_link", { method: "POST", body: { p_email: email } }); },
   adminRevokeLinks(email) { return rest("rpc/admin_revoke_links", { method: "POST", body: { p_email: email } }); },
+  unclaimedPlayers() { return rest("rpc/unclaimed_players", { method: "POST", body: {} }); },
+  claimVillage(tag) { return rest("rpc/claim_my_village", { method: "POST", body: { p_tag: tag } }); },
   myAccessCode(novo = false) { return rest("rpc/my_access_code", { method: "POST", body: { p_novo: !!novo } }); },
   adminCreateUser({ username, password, isAdmin, nome, playerTag }) {
     return rest("rpc/admin_create_user", { method: "POST", body: { p_username: username, p_password: password, p_is_admin: !!isAdmin, p_nome: nome || null, p_player_tag: playerTag || null } });

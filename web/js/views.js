@@ -114,6 +114,32 @@ export function codeFrom(text) {
 export const fmtCode = (c) => (c && c.length === 10 ? `${c.slice(0, 5)}-${c.slice(5)}` : c || "");
 export const linkOf = (c) => `${location.origin}${location.pathname}#/e/${c}`;
 
+/** Primeira entrada por link livre: a pessoa diz qual vila é a dela */
+export async function identify(root, done) {
+  root.innerHTML = spinner();
+  const list = await api.unclaimedPlayers().catch(() => []);
+  const byClan = new Map();
+  for (const p of list) { const k = p.clan_name || "Clã"; if (!byClan.has(k)) byClan.set(k, []); byClan.get(k).push(p); }
+  root.innerHTML = `<div class="topbar"><div><h1>Quem é você? 👋</h1><div class="sub">Escolha a sua vila para o QG te reconhecer</div></div></div>
+    <div class="card stack" style="max-width:640px">
+      <input class="input" id="qb" placeholder="Buscar pelo nome da vila" autocomplete="off">
+      <div class="list" id="ql">${[...byClan].map(([c, ps]) => `<div class="sec-h" style="margin:12px 0 4px"><b>${esc(c)}</b></div>` +
+        ps.map((p) => `<button class="row act who" data-tag="${esc(p.tag)}" data-n="${esc(p.name.toLowerCase())}" style="all:unset;display:flex;gap:12px;align-items:center;padding:10px 4px;cursor:pointer;border-bottom:1px solid var(--borda)">
+          ${thImg(p.th_level, 34)}<div class="grow"><div class="title">${esc(p.name)}</div><div class="sub">${esc(p.tag)}${p.role ? ` · ${esc(ROLE_LABEL[p.role] || p.role)}` : ""}</div></div></button>`).join("")).join("") || empty("Nenhuma vila livre", " Peça ao admin para ligar a sua.")}</div>
+      <button class="btn ghost sm" id="qskip" style="justify-self:center">Agora não</button>
+    </div>`;
+  root.querySelector("#qb").addEventListener("input", (e) => {
+    const t = e.target.value.trim().toLowerCase();
+    root.querySelectorAll(".who").forEach((b) => { b.style.display = !t || b.dataset.n.includes(t) ? "flex" : "none"; });
+  });
+  root.querySelectorAll(".who").forEach((b) => b.addEventListener("click", async () => {
+    if (b.dataset.c !== "1") { root.querySelectorAll(".who").forEach((x) => { x.dataset.c = ""; x.style.background = ""; }); b.dataset.c = "1"; b.style.background = "var(--acento-suave)"; toast("Toque de novo para confirmar"); return; }
+    try { const n = await api.claimVillage(b.dataset.tag); toast(`Bem-vindo, ${n}! ⚔️`); done(true); }
+    catch (err) { toast(err.message); }
+  }));
+  root.querySelector("#qskip").addEventListener("click", () => done(false));
+}
+
 export function noAccess(root, email) {
   root.innerHTML = `
   <div class="login"><div class="box"><div class="card stack">
@@ -917,10 +943,9 @@ export async function access(view, { me }) {
       <div class="grid g2" style="align-items:start">
         <form class="card stack" id="nf">
           <div class="card-h" style="margin:0"><h3>Novo acesso por link</h3></div>
-          <div class="muted" style="font-size:13px">A pessoa não cria conta nem usa e-mail: você manda o link e ela entra. No celular, abre direto no app.</div>
-          <div class="field"><label for="nn">Nome ou apelido</label><input class="input" id="nn" required placeholder="ex.: Robertão"></div>
-          <div class="field"><label for="nj">Vila no jogo</label>
-            <select class="select" id="nj"><option value="">Escolher depois (a pessoa liga com o token)</option>${players.map((p) => `<option value="${esc(p.tag)}">${esc(p.name)} · CV${p.th_level}${p.clan_name ? ` · ${esc(p.clan_name)}` : ""}</option>`).join("")}</select></div>
+          <div class="muted" style="font-size:13px">A pessoa não cria conta nem usa e-mail: você manda o link e ela entra. No celular, abre direto no app. Sem vila escolhida, ela mesma diz quem é na primeira entrada.</div>
+          <div class="field"><label for="nj">Para quem? <span class="muted" style="font-weight:400">(opcional)</span></label>
+            <select class="select" id="nj"><option value="">Link livre: a pessoa escolhe a vila dela ao entrar</option>${players.filter((p) => !list.some((a) => a.player_tag === p.tag)).map((p) => `<option value="${esc(p.tag)}">${esc(p.name)} · CV${p.th_level}${p.clan_name ? ` · ${esc(p.clan_name)}` : ""}</option>`).join("")}</select></div>
           <div class="field"><label>Perfil</label>
             <div class="seg" id="nr"><button type="button" data-v="membro" class="on">Membro</button><button type="button" data-v="admin">Admin</button></div></div>
           <button class="btn primary" type="submit">Criar link</button>
@@ -964,11 +989,12 @@ export async function access(view, { me }) {
     view.querySelector("#nf").addEventListener("submit", async (e) => {
       e.preventDefault();
       const btn = e.target.querySelector("button[type=submit]");
-      const nome = view.querySelector("#nn").value.trim();
-      if (role === "admin" && !view.querySelector("#nj").value) { toast("Admin precisa ter a vila escolhida (patente e tag)"); return; }
+      const sel = view.querySelector("#nj");
+      const nome = sel.value ? sel.selectedOptions[0].textContent.split(" · ")[0] : "";
+      if (role === "admin" && !sel.value) { toast("Para criar um admin, escolha a vila dele"); return; }
       btn.disabled = true;
       try {
-        const code = await api.adminCreateLink({ nome, isAdmin: role === "admin", playerTag: view.querySelector("#nj").value });
+        const code = await api.adminCreateLink({ nome, isAdmin: role === "admin", playerTag: sel.value });
         created = { code, nome };
         toast("Link criado"); draw();
       } catch (err) { btn.disabled = false; toast(err.message.replace(/^.*?: /, "")); }

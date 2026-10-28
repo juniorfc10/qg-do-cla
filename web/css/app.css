@@ -525,3 +525,7 @@ a.row.sel { background: var(--acento-suave); border-radius: 14px; }
 .headbar .refresh { all: unset; cursor: pointer; font-size: 12.5px; color: var(--tinta-3); display: inline-flex; gap: 6px; align-items: center; padding: 6px 10px; border-radius: 999px; }
 .headbar .refresh:hover { background: var(--card); color: var(--tinta); }
 .headbar .refresh span { font-size: 14px; }
+/* formulários no celular: campos e selects nunca passam da largura do card */
+.field, .grid > * { min-width: 0; }
+.input, .select { max-width: 100%; min-width: 0; box-sizing: border-box; }
+select.select { width: 100%; text-overflow: ellipsis; }

@@ -149,6 +149,14 @@ async function route() {
   if (!me.admin && ADMIN_ONLY.test(hash)) { location.hash = "#/"; return; }
   root.innerHTML = shell();
   const view = document.getElementById("view");
+  // Entrou por link livre e ainda não disse qual é a vila: pergunta uma vez
+  let pulou = false; try { pulou = sessionStorage.getItem("qg.ident") === "pular"; } catch { /* */ }
+  if (!me.tag && /^m-/.test(me.email || "") && !pulou) {
+    return V.identify(view, (ok) => {
+      if (ok) me = null; else { try { sessionStorage.setItem("qg.ident", "pular"); } catch { /* */ } }
+      route();
+    });
+  }
   for (const [re, fn] of ROUTES) {
     const m = hash.match(re);
     if (m) {
