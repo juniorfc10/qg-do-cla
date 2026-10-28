@@ -24,7 +24,7 @@ export function login(root, app, msg = "") {
         ${step === "senha" ? `
           <div><h2>Entrar</h2><div class="muted" style="font-size:13.5px;margin-top:4px">Use o usuário e a senha que o admin do clã cadastrou para você.</div></div>
           <form id="f" class="stack">
-            <div class="field"><label for="us">Usuário</label><input id="us" class="input" required autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="seu.usuario"></div>
+            <div class="field"><label for="us">Usuário ou e-mail</label><input id="us" class="input" required autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="seu.usuario ou seu@email.com"></div>
             <div class="field"><label for="pw">Senha</label><input id="pw" class="input" type="password" required autocomplete="current-password" placeholder="••••••"></div>
             <button class="btn primary" type="submit">Entrar</button>
           </form>
