@@ -21,7 +21,14 @@ export function login(root, app, msg = "") {
     <div class="login"><div class="box">
       <div class="brand"><div class="brand-mark">QG</div><b>${esc(app)}</b></div>
       <div class="card stack">
-        ${step === "senha" ? `
+        ${step === "link" ? `
+          <div><h2>Entrar</h2><div class="muted" style="font-size:13.5px;margin-top:4px">Toque no link que o admin do clã te mandou, ou cole o link ou o código aqui.</div></div>
+          <form id="f" class="stack">
+            <div class="field"><label for="lc">Link ou código</label><input id="lc" class="input" required autocapitalize="characters" autocomplete="one-time-code" spellcheck="false" placeholder="ex.: K7M2Q-X9PRT"></div>
+            <button class="btn primary" type="submit">Entrar</button>
+          </form>
+          <div class="muted" style="font-size:12.5px">Não tem? Peça o seu ao admin do clã. Não precisa criar conta nem usar e-mail.</div>
+          <button class="btn ghost sm" type="button" id="toSenha" style="justify-self:center">Entrar com usuário e senha</button>` : step === "senha" ? `
           <div><h2>Entrar</h2><div class="muted" style="font-size:13.5px;margin-top:4px">Use o usuário e a senha que o admin do clã cadastrou para você.</div></div>
           <form id="f" class="stack">
             <div class="field"><label for="us">Usuário ou e-mail</label><input id="us" class="input" required autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="seu.usuario ou seu@email.com"></div>
@@ -29,7 +36,7 @@ export function login(root, app, msg = "") {
             <button class="btn primary" type="submit">Entrar</button>
           </form>
           <div style="display:grid;gap:4px;justify-items:center">
-            <button class="btn sm" type="button" id="toCad">Criar minha conta</button>
+            <button class="btn sm" type="button" id="toLink">Entrar com link ou código</button>
             <button class="btn ghost sm" type="button" id="toEmail">Entrar com código por e-mail</button>
           </div>` : step === "cadastro" ? `
           <div><h2>Criar conta</h2><div class="muted" style="font-size:13.5px;margin-top:4px">Para jogadores dos clãs do QG. O token prova que a vila é sua.</div></div>
@@ -61,6 +68,7 @@ export function login(root, app, msg = "") {
       ${inApp ? "" : `<a class="btn ghost" href="app/qg-do-cla.apk" style="justify-self:center">Baixar o app para Android</a>`}
     </div></div>`;
     root.querySelector("#toEmail")?.addEventListener("click", () => render("email", ""));
+    root.querySelector("#toLink")?.addEventListener("click", () => render("link", ""));
     root.querySelector("#toCad")?.addEventListener("click", () => render("cadastro", ""));
     root.querySelector("#toSenha")?.addEventListener("click", () => render("senha", ""));
     const f = root.querySelector("#f");
@@ -69,7 +77,10 @@ export function login(root, app, msg = "") {
       const btn = f.querySelector("button[type=submit]");
       btn.disabled = true;
       try {
-        if (step === "cadastro") {
+        if (step === "link") {
+          await api.linkLogin(codeFrom(f.querySelector("#lc").value));
+          location.hash = "#/"; location.reload();
+        } else if (step === "cadastro") {
           const usuario = f.querySelector("#cu").value.trim().toLowerCase(), senha = f.querySelector("#cp").value;
           await api.signup({ usuario, senha, tag: f.querySelector("#ct").value, token: f.querySelector("#ck").value });
           await api.loginPassword(usuario, senha);
@@ -91,8 +102,17 @@ export function login(root, app, msg = "") {
       }
     });
   };
-  render("senha");
+  render("link");
 }
+
+/** Aceita o link inteiro (https://.../#/e/CODIGO) ou só o código, com ou sem traço. */
+export function codeFrom(text) {
+  const t = String(text || "").trim();
+  const m = t.match(/#\/e\/([A-Za-z0-9-]+)/);
+  return (m ? m[1] : t).toUpperCase().replace(/[^A-Z0-9]/g, "");
+}
+export const fmtCode = (c) => (c && c.length === 10 ? `${c.slice(0, 5)}-${c.slice(5)}` : c || "");
+export const linkOf = (c) => `${location.origin}${location.pathname}#/e/${c}`;
 
 export function noAccess(root, email) {
   root.innerHTML = `
@@ -857,11 +877,31 @@ export async function publicReport(root, slug) {
 const genPass = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => "abcdefghjkmnpqrstuvwxyz23456789"[b % 31]).join("");
 const siteUrl = () => location.origin + location.pathname;
 
+/** Caixa com o link + código, para copiar ou mandar no WhatsApp */
+function linkBox({ code, nome }) {
+  const link = linkOf(code);
+  const msg = `QG do Clã${nome ? ` — acesso de ${nome}` : ""}\nToque para entrar: ${link}\nOu digite o código no app: ${fmtCode(code)}`;
+  return `<div class="card stack" style="background:var(--menta-t);color:var(--menta-i);padding:14px;border-radius:16px;box-shadow:none">
+    <b>Link de acesso${nome ? ` · ${esc(nome)}` : ""}</b>
+    <div class="num" style="font-size:22px;letter-spacing:.06em">${esc(fmtCode(code))}</div>
+    <div style="font-size:12.5px;word-break:break-all">${esc(link)}</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button class="btn sm" type="button" data-copytxt="${esc(msg)}">Copiar mensagem</button>
+      <a class="btn sm" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(msg)}">Mandar no WhatsApp</a>
+    </div>
+    <div style="font-size:12px">Quem tiver o link entra como essa pessoa. Se vazar, gere um novo.</div>
+  </div>`;
+}
+function bindLinkBox(root) {
+  root.querySelectorAll("[data-copytxt]").forEach((b) => b.addEventListener("click", () => copy(b.dataset.copytxt, "Mensagem copiada")));
+}
+
 export async function access(view, { me }) {
   if (!me.admin) { view.innerHTML = empty("Só admins podem gerenciar o acesso"); return; }
   let created = null;
   const draw = async () => {
-    const [list, players] = await Promise.all([api.access(), api.players({ all: false })]);
+    const [list, players, lk] = await Promise.all([api.access(), api.players({ all: false }), api.links().catch(() => [])]);
+    const links = new Map(); for (const l of lk) if (!links.has(l.email)) links.set(l.email, l.code);
     const pName = new Map(players.map((p) => [p.tag, p.name]));
     const pRole = new Map(players.map((p) => [p.tag, p.role]));
     const admins = list.filter((a) => a.is_admin).length;
@@ -876,22 +916,15 @@ export async function access(view, { me }) {
       </div>
       <div class="grid g2" style="align-items:start">
         <form class="card stack" id="nf">
-          <div class="card-h" style="margin:0"><h3>Novo usuário</h3></div>
-          <div class="grid g2" style="gap:12px">
-            <div class="field"><label for="nu">Usuário</label><input class="input" id="nu" required autocapitalize="none" spellcheck="false" placeholder="ex.: joao.silva" pattern="[a-zA-Z0-9._-]{3,24}"></div>
-            <div class="field"><label for="np">Senha</label>
-              <div style="display:flex;gap:6px"><input class="input" id="np" required minlength="6" value="${genPass()}"><button class="btn sm" type="button" id="gen" title="Gerar outra senha">Gerar</button></div></div>
-          </div>
-          <div class="field"><label for="nn">Nome ou apelido</label><input class="input" id="nn" placeholder="Opcional, para identificar"></div>
-          <div class="field"><label for="nj">Jogador vinculado</label>
-            <select class="select" id="nj"><option value="">Nenhum</option>${players.map((p) => `<option value="${esc(p.tag)}">${esc(p.name)} · CV${p.th_level}${p.clan_name ? ` · ${esc(p.clan_name)}` : ""}</option>`).join("")}</select></div>
+          <div class="card-h" style="margin:0"><h3>Novo acesso por link</h3></div>
+          <div class="muted" style="font-size:13px">A pessoa não cria conta nem usa e-mail: você manda o link e ela entra. No celular, abre direto no app.</div>
+          <div class="field"><label for="nn">Nome ou apelido</label><input class="input" id="nn" required placeholder="ex.: Robertão"></div>
+          <div class="field"><label for="nj">Vila no jogo</label>
+            <select class="select" id="nj"><option value="">Escolher depois (a pessoa liga com o token)</option>${players.map((p) => `<option value="${esc(p.tag)}">${esc(p.name)} · CV${p.th_level}${p.clan_name ? ` · ${esc(p.clan_name)}` : ""}</option>`).join("")}</select></div>
           <div class="field"><label>Perfil</label>
             <div class="seg" id="nr"><button type="button" data-v="membro" class="on">Membro</button><button type="button" data-v="admin">Admin</button></div></div>
-          <button class="btn primary" type="submit">Cadastrar</button>
-          ${created ? `<div class="card" style="background:var(--menta-t);color:var(--menta-i);padding:14px;border-radius:16px;box-shadow:none">
-            <b>Usuário criado.</b> Mande estes dados para a pessoa:
-            <pre id="cred" style="white-space:pre-wrap;margin:8px 0;font:13px/1.5 var(--font)">${esc(created)}</pre>
-            <button class="btn sm" type="button" id="copyCred">Copiar</button></div>` : ""}
+          <button class="btn primary" type="submit">Criar link</button>
+          ${created ? linkBox(created) : ""}
         </form>
         <div class="card">
           <div class="card-h"><h3>O que cada perfil pode fazer</h3></div>
@@ -899,7 +932,7 @@ export async function access(view, { me }) {
             <div class="row"><span class="type cwl">Admin</span><div class="grow"><div class="sub" style="color:var(--tinta-2)">Vê tudo e edita tudo: visão geral, guerras, jogadores, bônus da liga, relatórios e esta gestão de usuários.</div></div></div>
             <div class="row"><span class="type normal">Membro</span><div class="grow"><div class="sub" style="color:var(--tinta-2)">Só visualiza: visão geral (Top 5, liga do mês, composição), ranking de guerras e perfil dos jogadores. Não vê bônus, relatórios nem esta tela.</div></div></div>
           </div>
-          <div class="muted" style="font-size:12px;margin-top:10px">Cada pessoa pode trocar a própria senha em "Minha conta" (toque no seu nome no topo).</div>
+          <div class="muted" style="font-size:12px;margin-top:10px">Cada pessoa vê o próprio código em "Minha conta" (toque no seu nome no topo) para entrar em outro aparelho.</div>
         </div>
       </div>
       <div class="card">
@@ -912,10 +945,11 @@ export async function access(view, { me }) {
               <div class="sub"><span class="type ${a.is_admin ? "cwl" : "normal"}">${a.is_admin ? "Admin" : "Membro"}</span>
                 ${a.player_tag ? `<span>${esc(pName.get(a.player_tag) || a.player_tag)} · ${esc(a.player_tag)}</span>${pRole.get(a.player_tag) ? `<span class="type ${pRole.get(a.player_tag) === "leader" || pRole.get(a.player_tag) === "coLeader" ? "cwl" : "normal"}">${esc(ROLE_LABEL[pRole.get(a.player_tag)] || pRole.get(a.player_tag))}</span>` : ""}`
                   : `<span class="${a.is_admin ? "bad-txt" : "muted"}">sem vila ligada</span>`}
-                <span>${a.username ? "usuário e senha" : "entra por e-mail"}</span></div></div>
+                <span>${links.has(a.email) ? `entra por link${a.username ? " ou senha" : ""}` : a.username ? "usuário e senha" : "entra por e-mail"}</span></div></div>
             ${isMe ? `<span class="muted" style="font-size:12px">você</span>` : `
               <button class="btn sm ghost" data-admin="${esc(a.email)}" data-v="${a.is_admin ? 0 : 1}">${a.is_admin ? "Tornar membro" : "Tornar admin"}</button>
-              ${a.username ? `<button class="btn sm ghost" data-pw="${esc(a.email)}" data-u="${esc(a.username)}">Nova senha</button>` : ""}
+              ${links.has(a.email) ? `<button class="btn sm ghost" data-copylink="${esc(links.get(a.email))}" data-nome="${esc(a.nome || a.username || "")}">Link</button>` : ""}
+              <button class="btn sm ghost" data-newlink="${esc(a.email)}" data-nome="${esc(a.nome || a.username || "")}">${links.has(a.email) ? "Novo link" : "Gerar link"}</button>
               <button class="btn sm ghost danger" data-del="${esc(a.email)}">Remover</button>`}
           </div>`;
         }).join("")}</div>
@@ -923,36 +957,30 @@ export async function access(view, { me }) {
     </div>`;
 
     let role = "membro";
-    view.querySelector("#gen").addEventListener("click", () => { view.querySelector("#np").value = genPass(); });
     view.querySelectorAll("#nr button").forEach((b) => b.addEventListener("click", () => {
       role = b.dataset.v; view.querySelectorAll("#nr button").forEach((x) => x.classList.toggle("on", x === b));
     }));
-    view.querySelector("#copyCred")?.addEventListener("click", () => copy(view.querySelector("#cred").textContent, "Dados copiados"));
+    bindLinkBox(view);
     view.querySelector("#nf").addEventListener("submit", async (e) => {
       e.preventDefault();
       const btn = e.target.querySelector("button[type=submit]");
-      const username = view.querySelector("#nu").value.trim().toLowerCase();
-      if (role === "admin" && !view.querySelector("#nj").value) { toast("Admin precisa ter o jogador vinculado (patente e tag)"); return; }
-      const password = view.querySelector("#np").value;
+      const nome = view.querySelector("#nn").value.trim();
+      if (role === "admin" && !view.querySelector("#nj").value) { toast("Admin precisa ter a vila escolhida (patente e tag)"); return; }
       btn.disabled = true;
       try {
-        await api.adminCreateUser({ username, password, isAdmin: role === "admin", nome: view.querySelector("#nn").value.trim(), playerTag: view.querySelector("#nj").value });
-        created = `QG do Clã\nSite/app: ${siteUrl()}\nUsuário: ${username}\nSenha: ${password}\nPerfil: ${role === "admin" ? "Admin" : "Membro"}`;
-        toast("Usuário criado");
-        draw();
+        const code = await api.adminCreateLink({ nome, isAdmin: role === "admin", playerTag: view.querySelector("#nj").value });
+        created = { code, nome };
+        toast("Link criado"); draw();
       } catch (err) { btn.disabled = false; toast(err.message.replace(/^.*?: /, "")); }
     });
+    view.querySelectorAll("[data-copylink]").forEach((b) => b.addEventListener("click", () => { created = { code: b.dataset.copylink, nome: b.dataset.nome }; draw(); }));
+    view.querySelectorAll("[data-newlink]").forEach((b) => b.addEventListener("click", async () => {
+      if (b.dataset.confirm !== "1" && b.textContent.includes("Novo")) { b.dataset.confirm = "1"; b.textContent = "O antigo para de funcionar. Confirmar?"; setTimeout(() => { b.dataset.confirm = ""; b.textContent = "Novo link"; }, 4000); return; }
+      try { const code = await api.adminNewLink(b.dataset.newlink); created = { code, nome: b.dataset.nome }; toast("Link novo criado"); draw(); scrollTo(0, 0); }
+      catch (err) { toast(err.message); }
+    }));
     view.querySelectorAll("[data-admin]").forEach((b) => b.addEventListener("click", async () => {
       await api.setAdmin(b.dataset.admin, b.dataset.v === "1"); toast("Perfil alterado"); created = null; draw();
-    }));
-    view.querySelectorAll("[data-pw]").forEach((b) => b.addEventListener("click", async () => {
-      if (b.dataset.confirm !== "1") { b.dataset.confirm = "1"; b.textContent = "Confirmar nova senha"; setTimeout(() => { b.dataset.confirm = ""; b.textContent = "Nova senha"; }, 3500); return; }
-      const pw = genPass();
-      try {
-        await api.adminSetPassword(b.dataset.pw, pw);
-        created = `QG do Clã\nSite/app: ${siteUrl()}\nUsuário: ${b.dataset.u}\nNova senha: ${pw}`;
-        toast("Senha trocada"); draw();
-      } catch (err) { toast(err.message); }
     }));
     view.querySelectorAll("[data-del]").forEach((b) => b.addEventListener("click", async () => {
       if (b.dataset.confirm !== "1") { b.dataset.confirm = "1"; b.textContent = "Confirmar"; setTimeout(() => { b.dataset.confirm = ""; b.textContent = "Remover"; }, 3500); return; }
@@ -969,9 +997,16 @@ export async function access(view, { me }) {
 // =====================================================================
 export async function account(view, { me }) {
   view.innerHTML = `
-  <div class="topbar"><div><h1>Minha conta</h1><div class="sub">${esc(me.email?.endsWith("@qg-do-cla.app") ? me.email.split("@")[0] : me.email || "")} · ${me.admin ? "Admin" : "Membro"}</div></div></div>
+  <div class="topbar"><div><h1>Minha conta</h1><div class="sub">${esc(me.nome || (me.email?.endsWith("@qg-do-cla.app") ? me.email.split("@")[0] : me.email) || "")} · ${me.admin ? "Admin" : "Membro"}</div></div></div>
   <div class="grid g2" style="align-items:start">
-    <form class="card stack" id="pf">
+    <div class="card stack" id="cc">
+      <h3>Entrar em outro aparelho</h3>
+      <div class="muted" style="font-size:13px">No celular ou tablet, abra o app e digite este código (ou mande o link para você mesmo).</div>
+      <div id="ccv">${spinner()}</div>
+      <button class="btn ghost sm" type="button" id="ccnew" style="justify-self:start">Gerar código novo</button>
+      <div class="muted" style="font-size:12px">O código é só seu: quem tiver ele entra na sua conta. Gerar um novo desativa o anterior.</div>
+    </div>
+    <form class="card stack" id="pf" ${/^m-/.test(me.email || "") ? "hidden" : ""}>
       <h3>Trocar senha</h3>
       <div class="field"><label for="p1">Nova senha</label><input class="input" id="p1" type="password" minlength="6" required autocomplete="new-password"></div>
       <div class="field"><label for="p2">Repita a nova senha</label><input class="input" id="p2" type="password" minlength="6" required autocomplete="new-password"></div>
@@ -993,6 +1028,23 @@ export async function account(view, { me }) {
       <button class="btn danger" data-act="logout" style="justify-self:start">Sair da conta</button>
     </div>
   </div>`;
+  const showCode = async (novo = false) => {
+    const box = view.querySelector("#ccv");
+    try {
+      const c = await api.myAccessCode(novo);
+      box.innerHTML = `<div class="num" style="font-size:24px;letter-spacing:.06em">${esc(fmtCode(c))}</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+          <button class="btn sm" type="button" data-copytxt="${esc(fmtCode(c))}">Copiar código</button>
+          <button class="btn sm" type="button" data-copytxt="${esc(linkOf(c))}">Copiar link</button></div>`;
+      bindLinkBox(box);
+    } catch (err) { box.innerHTML = `<div class="muted" style="font-size:13px">${esc(err.message)}</div>`; }
+  };
+  showCode();
+  const nb = view.querySelector("#ccnew");
+  nb.addEventListener("click", () => {
+    if (nb.dataset.confirm !== "1") { nb.dataset.confirm = "1"; nb.textContent = "O código atual para de funcionar. Confirmar?"; setTimeout(() => { nb.dataset.confirm = ""; nb.textContent = "Gerar código novo"; }, 4000); return; }
+    nb.dataset.confirm = ""; nb.textContent = "Gerar código novo"; showCode(true);
+  });
   view.querySelector("#pf").addEventListener("submit", async (e) => {
     e.preventDefault();
     const a = view.querySelector("#p1").value, b = view.querySelector("#p2").value;

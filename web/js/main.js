@@ -103,6 +103,21 @@ async function route() {
     return V.publicReport(root, pub[1]);
   }
 
+  // Link de acesso: https://.../#/e/CODIGO (abre direto no app se estiver instalado)
+  const ent = hash.match(/^#\/e\/([\w-]+)/);
+  if (ent) {
+    root.innerHTML = spinner();
+    try {
+      if (!api.isDemo) { await api.logout().catch(() => {}); await api.linkLogin(V.codeFrom(ent[1])); }
+      me = null; history.replaceState(null, "", location.pathname + location.search + "#/");
+      toast("Bem-vindo ao QG!");
+      return route();
+    } catch (e) {
+      history.replaceState(null, "", location.pathname + location.search + "#/");
+      return V.login(root, APP, e.message);
+    }
+  }
+
   if (!api.isDemo && !api.session()) return V.login(root, APP);
 
   if (!me) {

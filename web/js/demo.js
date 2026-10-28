@@ -352,6 +352,12 @@ export function demoBackend() {
     saveVillage: async (tag, data) => { villageCache = { player_tag: tag, data, exported_at: new Date((data.timestamp || Date.now() / 1000) * 1000).toISOString() }; return delay(null); },
 
     clans: () => delay(D.clans),
+    linkLogin: async () => delay(null),
+    links: () => delay([{ code: "K7M2QX9PRT", email: "voce@demo", created_at: new Date().toISOString(), last_used_at: null, uses: 0 }]),
+    adminCreateLink: async () => delay("H3NV8RTQ2K"),
+    adminNewLink: async () => delay("Z9PQ4MV7TX"),
+    adminRevokeLinks: async () => delay(null),
+    myAccessCode: async () => delay("K7M2QX9PRT"),
     refreshNow: () => delay({ ok: true }),
     lastRun: () => delay({ finished_at: D.clans[0].updated_at, ok: true }),
     players: ({ all = false, clan } = {}) => delay(D.players.filter((p) => (all || p.in_clan) && (!clan || p.clan_tag === clan)).sort((a, b) => b.th_level - a.th_level || b.exp_level - a.exp_level)),

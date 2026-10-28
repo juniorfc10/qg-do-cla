@@ -1,7 +1,14 @@
 package br.qgdocla.app
 
 import android.annotation.SuppressLint
+import android.Manifest
 import android.content.ActivityNotFoundException
+import android.content.pm.PackageManager
+import android.os.Build
+import android.webkit.JavascriptInterface
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import org.json.JSONObject
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
@@ -55,6 +62,15 @@ class MainActivity : AppCompatActivity() {
             userAgentString = "$userAgentString QGdoClaApp/${BuildConfig.VERSION_NAME}"
         }
         CookieManager.getInstance().setAcceptCookie(true)
+        web.addJavascriptInterface(Ponte(), "QGNative")
+
+        // Avisos do clã: confere em segundo plano e notifica
+        AvisosWorker.criarCanal(this)
+        AvisosWorker.agendar(this)
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            pedirNotificacao.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
 
         web.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
@@ -70,6 +86,7 @@ class MainActivity : AppCompatActivity() {
             }
 
             override fun onPageFinished(view: WebView, url: String?) {
+                entregarSessaoRenovada()
                 carregou = true
                 swipe.isRefreshing = false
             }
@@ -119,6 +136,27 @@ class MainActivity : AppCompatActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         web.saveState(outState)
+    }
+
+    private val pedirNotificacao = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+
+    override fun onResume() {
+        super.onResume()
+        if (::web.isInitialized && carregou) entregarSessaoRenovada()
+    }
+
+    /** Se o app renovou o acesso em segundo plano, o site recebe a sessão nova (a antiga deixa de valer). */
+    private fun entregarSessaoRenovada() {
+        val s = Sessao.pendenteParaSite(applicationContext) ?: return
+        val sw = JSONObject()
+        for (k in listOf("access_token", "refresh_token", "expires_at", "email")) sw.put(k, s.opt(k))
+        web.evaluateJavascript("try{localStorage.setItem('qg.session', ${JSONObject.quote(sw.toString())});location.reload()}catch(e){}", null)
+    }
+
+    /** Funções que o site chama (window.QGNative). */
+    inner class Ponte {
+        @JavascriptInterface
+        fun setSession(json: String?) = Sessao.salvarDoSite(applicationContext, json)
     }
 
     override fun onPause() {

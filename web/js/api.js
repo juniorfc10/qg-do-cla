@@ -13,6 +13,12 @@ const store = {
 };
 let mem = store.get();
 
+// O app Android guarda a sessão para conferir os avisos novos e notificar
+function shareSession() {
+  try { window.QGNative?.setSession(JSON.stringify(mem ? { ...mem, url: BASE, anon: ANON } : null)); } catch { /* */ }
+}
+if (BASE && ANON) shareSession();
+
 function saveSession(d) {
   mem = {
     access_token: d.access_token,
@@ -21,6 +27,7 @@ function saveSession(d) {
     email: d.user?.email || d.email || mem?.email,
   };
   store.set(mem);
+  shareSession();
 }
 
 async function token() {
@@ -111,7 +118,7 @@ const supabaseBackend = {
   async logout() {
     const t = await token().catch(() => null);
     if (t) fetch(`${BASE}/auth/v1/logout`, { method: "POST", headers: { apikey: ANON, Authorization: `Bearer ${t}` } }).catch(() => {});
-    mem = null; store.set(null);
+    mem = null; store.set(null); shareSession();
   },
   async me() {
     const [member, admin, rows] = await Promise.all([
@@ -129,6 +136,15 @@ const supabaseBackend = {
     const j = await r.json().catch(() => ({}));
     if (!r.ok || !j.ok) throw new Error(j.erro || (r.status === 404 ? "O cadastro ainda não foi ativado pelo admin" : `Erro ${r.status}`));
     return j;
+  },
+  async linkLogin(codigo) {
+    const r = await fetch(`${BASE}/functions/v1/entrar`, {
+      method: "POST", headers: { apikey: ANON, Authorization: `Bearer ${ANON}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ codigo }),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.ok) throw new Error(j.erro || (r.status === 404 ? "Link ou código inválido" : `Erro ${r.status}`));
+    saveSession(j.session);
   },
   async linkTag({ tag, token: tk }) {
     const t = await token();
@@ -223,6 +239,11 @@ const supabaseBackend = {
 
   // ---------- acesso ----------
   access() { return rest("members_access?select=*&order=created_at.asc"); },
+  links() { return rest("acesso_links?select=code,email,created_at,last_used_at,uses&revoked=eq.false&order=created_at.desc"); },
+  adminCreateLink({ nome, isAdmin, playerTag }) { return rest("rpc/admin_create_link", { method: "POST", body: { p_nome: nome, p_is_admin: !!isAdmin, p_player_tag: playerTag || null } }); },
+  adminNewLink(email) { return rest("rpc/admin_new_link", { method: "POST", body: { p_email: email } }); },
+  adminRevokeLinks(email) { return rest("rpc/admin_revoke_links", { method: "POST", body: { p_email: email } }); },
+  myAccessCode(novo = false) { return rest("rpc/my_access_code", { method: "POST", body: { p_novo: !!novo } }); },
   adminCreateUser({ username, password, isAdmin, nome, playerTag }) {
     return rest("rpc/admin_create_user", { method: "POST", body: { p_username: username, p_password: password, p_is_admin: !!isAdmin, p_nome: nome || null, p_player_tag: playerTag || null } });
   },

@@ -702,3 +702,123 @@ revoke all on function public.qg_atualizar_agora() from public, anon;
 grant execute on function public.qg_atualizar_agora() to authenticated;
 
 select cron.schedule('qg-coletor', '*/5 * * * *', $$select public.qg_coletor_tick()$$);
+
+-- =====================================================================
+-- Entrada por link / código (sem criar conta, sem e-mail pessoal)
+-- O admin gera um link por pessoa: https://.../#/e/CODIGO. O mesmo código
+-- pode ser digitado no app. A função "entrar" troca o código por uma sessão.
+-- =====================================================================
+create table if not exists acesso_links (
+  code          text primary key,
+  email         text not null references members_access(email) on delete cascade on update cascade,
+  created_at    timestamptz not null default now(),
+  last_used_at  timestamptz,
+  uses          int not null default 0,
+  revoked       boolean not null default false
+);
+create index if not exists acesso_links_email_idx on acesso_links (email);
+alter table acesso_links enable row level security;
+drop policy if exists "admin ve links" on acesso_links;
+create policy "admin ve links" on acesso_links for select to authenticated using (is_admin());
+
+-- 10 caracteres sem letras/números que confundem (sem O/0, I/1, L)
+create or replace function gen_access_code() returns text
+language plpgsql volatile set search_path = public, extensions as $$
+declare a text := 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; b bytea := gen_random_bytes(10); c text := ''; i int;
+begin
+  for i in 0..9 loop c := c || substr(a, 1 + (get_byte(b, i) % 31), 1); end loop;
+  return c;
+end $$;
+
+-- Novo código para uma conta (desativa os anteriores dela)
+create or replace function _novo_codigo(p_email text) returns text
+language plpgsql security definer set search_path = public as $$
+declare v text;
+begin
+  update acesso_links set revoked = true where lower(email) = lower(p_email) and not revoked;
+  loop
+    v := gen_access_code();
+    exit when not exists (select 1 from acesso_links where code = v);
+  end loop;
+  insert into acesso_links (code, email) values (v, (select email from members_access where lower(email) = lower(p_email)));
+  return v;
+end $$;
+revoke all on function _novo_codigo(text) from public, anon, authenticated;
+
+-- Admin cria o acesso de uma pessoa: conta interna + link
+create or replace function admin_create_link(p_nome text, p_is_admin boolean default false, p_player_tag text default null)
+returns text
+language plpgsql security definer set search_path = public, extensions, auth as $$
+declare v_id uuid := gen_random_uuid(); v_email text;
+begin
+  if not is_admin() then raise exception 'Só admins podem criar acessos'; end if;
+  if coalesce(trim(p_nome), '') = '' then raise exception 'Informe o nome ou apelido da pessoa'; end if;
+  v_email := 'm-' || lower(substr(replace(v_id::text, '-', ''), 1, 12)) || '@qg-do-cla.app';
+  insert into auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
+                          raw_app_meta_data, raw_user_meta_data, created_at, updated_at,
+                          confirmation_token, recovery_token, email_change_token_new, email_change)
+  values ('00000000-0000-0000-0000-000000000000', v_id, 'authenticated', 'authenticated', v_email,
+          crypt(encode(gen_random_bytes(24), 'hex'), gen_salt('bf')), now(),
+          '{"provider":"email","providers":["email"]}'::jsonb, jsonb_build_object('nome', trim(p_nome), 'via', 'link'),
+          now(), now(), '', '', '', '');
+  insert into auth.identities (id, user_id, provider_id, identity_data, provider, last_sign_in_at, created_at, updated_at)
+  values (gen_random_uuid(), v_id, v_id::text,
+          jsonb_build_object('sub', v_id::text, 'email', v_email, 'email_verified', true), 'email', now(), now(), now());
+  insert into members_access (email, is_admin, nome, player_tag)
+  values (v_email, coalesce(p_is_admin, false), trim(p_nome), nullif(trim(p_player_tag), ''));
+  return _novo_codigo(v_email);
+end $$;
+
+-- Admin gera um link novo para quem já tem acesso (o antigo para de funcionar)
+create or replace function admin_new_link(p_email text) returns text
+language plpgsql security definer set search_path = public as $$
+begin
+  if not is_admin() then raise exception 'Só admins podem gerar links'; end if;
+  if not exists (select 1 from members_access where lower(email) = lower(p_email)) then raise exception 'Conta não encontrada'; end if;
+  return _novo_codigo(p_email);
+end $$;
+
+create or replace function admin_revoke_links(p_email text) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not is_admin() then raise exception 'Só admins podem desativar links'; end if;
+  update acesso_links set revoked = true where lower(email) = lower(p_email) and not revoked;
+end $$;
+
+-- A própria pessoa vê o código dela (para entrar em outro aparelho) e pode trocar
+create or replace function my_access_code(p_novo boolean default false) returns text
+language plpgsql security definer set search_path = public as $$
+declare v_email text := lower(coalesce(auth.jwt() ->> 'email', '')); v text;
+begin
+  if not is_member() then raise exception 'sem acesso'; end if;
+  if not p_novo then
+    select code into v from acesso_links where lower(email) = v_email and not revoked order by created_at desc limit 1;
+    if v is not null then return v; end if;
+  end if;
+  return _novo_codigo(v_email);
+end $$;
+
+-- Usado só pela função "entrar" (service role)
+create or replace function use_access_code(p_code text) returns text
+language plpgsql security definer set search_path = public as $$
+declare v_email text;
+begin
+  update acesso_links l set last_used_at = now(), uses = uses + 1
+   where code = upper(p_code) and not revoked
+     and exists (select 1 from members_access m where m.email = l.email)
+  returning email into v_email;
+  return v_email;
+end $$;
+revoke all on function use_access_code(text) from public, anon, authenticated;
+grant execute on function use_access_code(text) to service_role;
+
+revoke all on function admin_create_link(text, boolean, text) from public, anon;
+revoke all on function admin_new_link(text) from public, anon;
+revoke all on function admin_revoke_links(text) from public, anon;
+revoke all on function my_access_code(boolean) from public, anon;
+grant execute on function admin_create_link(text, boolean, text) to authenticated;
+grant execute on function admin_new_link(text) to authenticated;
+grant execute on function admin_revoke_links(text) to authenticated;
+grant execute on function my_access_code(boolean) to authenticated;
+
+-- Remover usuário: também apaga as contas criadas por link (m-...@qg-do-cla.app já é coberto pelo like abaixo)
