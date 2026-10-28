@@ -420,9 +420,10 @@ def collect_cwl(api: CocApi, cur, clan_tag: str) -> str:
 def reconcile_warlog(api: CocApi, cur, clan_tag: str) -> str:
     """Confirma se guerras 'provavelmente normais' entraram no registro (normal) ou não (amistosa)."""
     code, data = api.get(f"/clans/{enc(clan_tag)}/warlog?limit=30")
+    items = data.get("items", []) if code == 200 else []
+    closed = close_stale_wars(cur, clan_tag, items)
     if code != 200:
-        return "registro de guerras indisponível"
-    items = data.get("items", [])
+        return f"registro de guerras indisponível · {closed} guerra(s) encerrada(s)"
     log_keys = {(it.get("opponent", {}).get("tag"), parse_time(it.get("endTime"))) for it in items}
     latest = max((parse_time(it.get("endTime")) for it in items if it.get("endTime")), default=None)
 
@@ -435,7 +436,35 @@ def reconcile_warlog(api: CocApi, cur, clan_tag: str) -> str:
         elif latest and end and end <= latest:
             cur.execute("update wars set war_type = 'friendly', type_confirmed = true where id = %s", (wid,))
             changed += 1
-    return f"registro de guerras: {changed} tipo(s) confirmado(s)"
+    return f"registro de guerras: {changed} tipo(s) confirmado(s), {closed} guerra(s) encerrada(s)"
+
+
+def close_stale_wars(cur, clan_tag: str, log_items: list) -> int:
+    """Guerras que terminaram enquanto o coletor não estava olhando (API fora, nova guerra já começou)
+    ficavam 'Em batalha' para sempre. Fecha pelo registro de guerras; se não estiver lá (amistosa),
+    fecha com o último placar visto."""
+    by_key = {}
+    for it in log_items:
+        opp = (it.get("opponent") or {}).get("tag")
+        by_key[(opp, parse_time(it.get("endTime")))] = it
+    cur.execute("""select id, opponent_tag, end_time, clan_stars, clan_destruction, opponent_stars, opponent_destruction
+                   from wars where clan_tag = %s and war_type <> 'cwl' and state in ('inWar', 'preparation')
+                     and end_time < now() - interval '10 minutes'""", (clan_tag,))
+    n = 0
+    for wid, opp, end, cs, cd, os_, od in cur.fetchall():
+        it = by_key.get((opp, end))
+        if it:
+            c, o = it.get("clan") or {}, it.get("opponent") or {}
+            cs, cd, os_, od = c.get("stars", cs), c.get("destructionPercentage", cd), o.get("stars", os_), o.get("destructionPercentage", od)
+            res = {"win": "win", "lose": "lose", "tie": "tie"}.get(it.get("result")) or result_of(cs or 0, cd, os_ or 0, od, "warEnded")
+            cur.execute("""update wars set state = 'warEnded', result = %s, clan_stars = %s, clan_destruction = %s,
+                             opponent_stars = %s, opponent_destruction = %s, war_type = 'normal', type_confirmed = true
+                           where id = %s""", (res, cs, cd, os_, od, wid))
+        else:
+            cur.execute("update wars set state = 'warEnded', result = %s where id = %s",
+                        (result_of(cs or 0, cd, os_ or 0, od, "warEnded"), wid))
+        n += 1
+    return n
 
 
 # ---------------------------------------------------------------------------
