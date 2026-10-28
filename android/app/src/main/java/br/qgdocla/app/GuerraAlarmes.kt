@@ -21,6 +21,9 @@ object GuerraAlarmes {
     private const val MIN = 60_000L
     private const val ANTES = 20 * MIN
 
+    /** Clã secundário: na Liga, a regra é guerra espelho */
+    const val CLA_ESPELHO = "#22V989PL8"
+
     enum class Tipo { INICIO, LIVRE, FINAL }
 
     fun parse(iso: String?): Long? {
@@ -41,7 +44,8 @@ object GuerraAlarmes {
             val cwl = w.optString("war_type") == "cwl"
             val momentos = buildList {
                 if (inicio != null && w.optString("state") == "preparation") add(Tipo.INICIO to inicio - ANTES)
-                if (fim != null && !cwl) add(Tipo.LIVRE to fim - 3 * 60 * MIN - ANTES)
+                // na Liga também avisa faltando 3 h (sem ataque livre, mas é a guerra que mais importa)
+                if (fim != null) add(Tipo.LIVRE to fim - 3 * 60 * MIN - ANTES)
                 if (fim != null) add(Tipo.FINAL to fim - 60 * MIN - ANTES)
             }
             for ((tipo, quando) in momentos) {
@@ -49,6 +53,7 @@ object GuerraAlarmes {
                 val intent = Intent(ctx, GuerraReceiver::class.java)
                     .putExtra("war", id).putExtra("tipo", tipo.name)
                     .putExtra("oponente", w.optString("opponent_name"))
+                    .putExtra("cla", w.optString("clan_tag")).putExtra("cwl", cwl)
                 val pi = PendingIntent.getBroadcast(ctx, (id + tipo.name).hashCode(), intent,
                     PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
                 am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, maxOf(quando, agora + 5_000), pi)
@@ -121,13 +126,23 @@ class GuerraReceiver : BroadcastReceiver() {
         if (!naGuerra) return                                          // a pessoa não está escalada nessa guerra
         if (tipo != GuerraAlarmes.Tipo.INICIO && restantes == 0) return // já atacou tudo, sem cobrança 😉
 
+        val cwl = intent.getBooleanExtra("cwl", false)
+        val espelho = cwl && intent.getStringExtra("cla").equals(GuerraAlarmes.CLA_ESPELHO, ignoreCase = true)
+        val regra = if (espelho) "\n🪞 Lembrando: na L.O.W a guerra é ESPELHO, a não ser que tenha acordo de troca de alvo entre os players!" else ""
         val contra = if (oponente.isNotBlank()) " contra $oponente" else ""
         val seus = when (restantes) {
             null -> ""
             1 -> "\n👉 Você ainda tem 1 ataque!"
             else -> "\n👉 Você ainda tem $restantes ataques!"
         }
-        val (titulo, texto) = when (tipo) {
+        val (titulo, texto) = if (cwl) when (tipo) {
+            GuerraAlarmes.Tipo.INICIO -> "🏆 Liga de Clãs: começa em 20 min!" to
+                "A rodada da Liga$contra abre em 20 min 🔥\nCada ataque vale ouro: 1 ataque por guerreiro, então mira certa e exército no capricho! ⚔️💎$regra"
+            GuerraAlarmes.Tipo.LIVRE -> "🏆 Liga: faltam 3h!" to
+                "Daqui a 20 min faltam só 3 horas na rodada da Liga$contra ⏳\nAinda não atacou? Agora é a hora, o clã conta com você! 🛡️⭐$seus$regra"
+            GuerraAlarmes.Tipo.FINAL -> "🚨 Liga: última hora!" to
+                "Em 20 min falta 1 hora pra fechar a rodada da Liga$contra 😱\nAtaque perdido na Liga não volta, bora garantir as estrelas! 💥⭐⭐⭐$seus$regra"
+        } else when (tipo) {
             GuerraAlarmes.Tipo.INICIO -> "⚔️ A guerra vai começar!" to
                 "Em 20 min abre a batalha$contra 🔥\nPrepara o exército, confere os heróis e bora pra cima! 🛡️💪"
             GuerraAlarmes.Tipo.LIVRE -> "🔓 Ataque livre chegando!" to
@@ -135,6 +150,6 @@ class GuerraReceiver : BroadcastReceiver() {
             GuerraAlarmes.Tipo.FINAL -> "⏰ Reta final da guerra!" to
                 "Em 20 min falta só 1 hora pra acabar$contra 😱\nCorre que ainda dá tempo de garantir as estrelas! 💥⭐$seus"
         }
-        Notificacoes.mostrar(ctx, (warId + tipo.name).hashCode(), Notificacoes.CANAL_GUERRA, titulo, texto, "#/guerras", "QG do Clã · Guerra")
+        Notificacoes.mostrar(ctx, (warId + tipo.name).hashCode(), Notificacoes.CANAL_GUERRA, titulo, texto, "#/guerras", if (cwl) "QG do Clã · Liga de Clãs" else "QG do Clã · Guerra")
     }
 }
