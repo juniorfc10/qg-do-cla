@@ -124,6 +124,7 @@ export async function identify(root, done) {
   const frame = (inner) => `<div class="login"><div class="box" style="max-width:520px">
     <div class="brand"><div class="brand-mark">QG</div><b>QG do Clã</b></div>
     <div class="card stack">${inner}</div>
+    ${/QGdoClaApp/.test(navigator.userAgent) ? "" : `<a class="btn" href="app/qg-do-cla.apk" style="justify-self:center">📥 Baixar o app para Android</a>`}
     <a class="btn ghost sm" href="#/login" style="justify-self:center">Sou admin / tenho código</a></div></div>`;
 
   const pick = () => {
