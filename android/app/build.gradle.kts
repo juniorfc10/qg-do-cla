@@ -20,8 +20,8 @@ android {
         applicationId = "br.qgdocla.app"
         minSdk = 24
         targetSdk = 35
-        versionCode = 4
-        versionName = "1.3"
+        versionCode = 5
+        versionName = "1.4"
         // Endereço do site carregado pelo app
         buildConfigField("String", "SITE_URL", "\"https://qg-do-cla.vercel.app/\"")
     }

@@ -83,6 +83,7 @@ class AvisosWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
             // ao abrir o app, confere na hora (agenda os lembretes de guerra já)
             wm.enqueueUniqueWork("$TRABALHO-agora", androidx.work.ExistingWorkPolicy.REPLACE,
                 androidx.work.OneTimeWorkRequestBuilder<AvisosWorker>()
+                    .setInitialDelay(2, TimeUnit.MINUTES)   // deixa o site abrir e renovar a sessão primeiro
                     .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()).build())
         }
 

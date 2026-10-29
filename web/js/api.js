@@ -27,24 +27,48 @@ function saveSession(d) {
     email: d.user?.email || d.email || mem?.email,
   };
   store.set(mem);
+  try { localStorage.setItem("qg.tipo", /^m-/.test(mem.email || "") ? "visitante" : "conta"); } catch { /* */ }
   shareSession();
 }
 
+// Uma renovação por vez: várias telas pedindo dados ao mesmo tempo não podem gastar o mesmo
+// refresh_token em paralelo (o Supabase invalida e a pessoa "cai" sem perceber).
+let renovando = null;
+function sessaoDoApp() {
+  try { const j = JSON.parse(window.QGNative?.getSession?.() || "null"); return j?.access_token ? j : null; } catch { return null; }
+}
 async function token() {
   if (!mem) return null;
-  if (mem.expires_at - 60 < Date.now() / 1000) {
-    const r = await fetch(`${BASE}/auth/v1/token?grant_type=refresh_token`, {
-      method: "POST", headers: { apikey: ANON, "Content-Type": "application/json" },
-      body: JSON.stringify({ refresh_token: mem.refresh_token }),
-    });
-    if (!r.ok) { mem = null; store.set(null); return null; }
-    saveSession(await r.json());
+  if (mem.expires_at - 60 >= Date.now() / 1000) return mem.access_token;
+  if (!renovando) {
+    renovando = (async () => {
+      // o app Android pode ter renovado em segundo plano: usa a sessão dele se for mais nova
+      const nat = sessaoDoApp();
+      if (nat && nat.refresh_token !== mem.refresh_token && nat.expires_at - 60 > Date.now() / 1000) {
+        mem = { access_token: nat.access_token, refresh_token: nat.refresh_token, expires_at: nat.expires_at, email: nat.email || mem.email };
+        store.set(mem); return true;
+      }
+      const tenta = async (rt) => fetch(`${BASE}/auth/v1/token?grant_type=refresh_token`, {
+        method: "POST", headers: { apikey: ANON, "Content-Type": "application/json" }, body: JSON.stringify({ refresh_token: rt }),
+      });
+      let r = await tenta(mem.refresh_token);
+      if (!r.ok && nat?.refresh_token && nat.refresh_token !== mem.refresh_token) r = await tenta(nat.refresh_token);
+      if (!r.ok) { mem = null; store.set(null); shareSession(); return false; }
+      saveSession(await r.json());
+      return true;
+    })().finally(() => { setTimeout(() => { renovando = null; }, 0); });
   }
-  return mem.access_token;
+  const ok = await renovando;
+  return ok && mem ? mem.access_token : null;
 }
 
+export class SessaoExpirada extends Error {}
+
 async function rest(path, { method = "GET", body, prefer, anon = false } = {}) {
+  const tinha = !!mem;
   const t = anon ? null : await token();
+  // a sessão caiu no meio: não mostra dados vazios como se estivesse tudo certo
+  if (!anon && tinha && !t) { setTimeout(() => location.reload(), 1500); throw new SessaoExpirada("Sua sessão expirou. Entrando de novo…"); }
   const headers = { apikey: ANON, Authorization: `Bearer ${t || ANON}`, "Content-Type": "application/json" };
   if (prefer) headers.Prefer = prefer;
   const r = await fetch(`${BASE}/rest/v1/${path}`, { method, headers, body: body ? JSON.stringify(body) : undefined });

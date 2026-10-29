@@ -135,6 +135,9 @@ async function route() {
 
   // Acesso aberto: quem abre o site entra direto como visitante (cada aparelho tem a sua sessão)
   if (!api.isDemo && !api.session()) {
+    // quem tinha conta (admin/usuário e senha/e-mail) e a sessão caiu volta para a tela de entrada
+    let tipo = null; try { tipo = localStorage.getItem("qg.tipo"); } catch { /* */ }
+    if (tipo === "conta") return V.login(root, APP, "Sua sessão expirou. Entre de novo.");
     root.innerHTML = spinner();
     try { await api.guestLogin(); me = null; }
     catch (e) { return V.login(root, APP, e.message); }

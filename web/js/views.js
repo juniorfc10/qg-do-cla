@@ -27,7 +27,7 @@ export function login(root, app, msg = "") {
             <div class="field"><label for="lc">Link ou código</label><input id="lc" class="input" required autocapitalize="characters" autocomplete="one-time-code" spellcheck="false" placeholder="ex.: K7M2Q-X9PRT"></div>
             <button class="btn primary" type="submit">Entrar</button>
           </form>
-          <a class="btn ghost sm" href="#/" style="justify-self:center">Voltar sem entrar</a>
+          <a class="btn ghost sm" href="#/" onclick="try{localStorage.removeItem('qg.tipo')}catch(e){}" style="justify-self:center">Voltar sem entrar</a>
           <button class="btn ghost sm" type="button" id="toSenha" style="justify-self:center">Entrar com usuário e senha</button>` : step === "senha" ? `
           <div><h2>Entrar</h2><div class="muted" style="font-size:13.5px;margin-top:4px">Use o usuário e a senha que o admin do clã cadastrou para você.</div></div>
           <form id="f" class="stack">
@@ -102,7 +102,8 @@ export function login(root, app, msg = "") {
       }
     });
   };
-  render("link");
+  let tipo = null; try { tipo = localStorage.getItem("qg.tipo"); } catch { /* */ }
+  render(tipo === "conta" ? "senha" : "link");
 }
 
 /** Aceita o link inteiro (https://.../#/e/CODIGO) ou só o código, com ou sem traço. */

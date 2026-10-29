@@ -158,6 +158,10 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun setSession(json: String?) = Sessao.salvarDoSite(applicationContext, json)
 
+        /** Sessão que o app guardou (pode ter sido renovada em segundo plano) */
+        @JavascriptInterface
+        fun getSession(): String = Sessao.ler(applicationContext)?.toString() ?: ""
+
         /** true quando a economia de bateria pode atrasar as notificações */
         @JavascriptInterface
         fun precisaLiberarBateria(): Boolean {
