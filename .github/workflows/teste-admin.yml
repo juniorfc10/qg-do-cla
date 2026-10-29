@@ -1,0 +1,14 @@
+name: Conferir admin
+on: workflow_dispatch
+jobs:
+  t:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          sudo apt-get install -y -qq postgresql-client >/dev/null 2>&1 || true
+          R=$(psql "$DB" -At -c "select coalesce(string_agg(case when email like 'elias%' then 'ELIAS' else left(email,3)||'…' end || ' admin=' || is_admin || ' vila=' || coalesce(player_tag,'-') || ' links=' || (select count(*) from acesso_links l where l.email=m.email and not l.revoked), ' | '),'nenhum') from members_access m where email not like 'm-%'")
+          echo "::notice title=contas::$R"
+          V=$(psql "$DB" -At -c "select count(*) from members_access where email like 'm-%'")
+          echo "::notice title=visitantes::$V"
+        env:
+          DB: ${{ secrets.DATABASE_URL }}
