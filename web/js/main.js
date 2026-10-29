@@ -151,20 +151,16 @@ async function route() {
       await api.logout();
       return V.login(root, APP, "Sua sessão expirou. Entre de novo.");
     }
-    if (!me.member) return V.noAccess(root, me.email);
+    if (!me.member) {
+      // entrou pelo site: precisa escolher a vila e confirmar com o token do jogo
+      if (me.registered) return V.identify(root, () => { me = null; route(); });
+      return V.noAccess(root, me.email);
+    }
   }
 
   if (!me.admin && ADMIN_ONLY.test(hash)) { location.hash = "#/"; return; }
   root.innerHTML = shell();
   const view = document.getElementById("view");
-  // Entrou por link livre e ainda não disse qual é a vila: pergunta uma vez
-  let pulou = false; try { pulou = sessionStorage.getItem("qg.ident") === "pular"; } catch { /* */ }
-  if (!me.tag && /^m-/.test(me.email || "") && !pulou) {
-    return V.identify(view, (ok) => {
-      if (ok) me = null; else { try { sessionStorage.setItem("qg.ident", "pular"); } catch { /* */ } }
-      route();
-    });
-  }
   for (const [re, fn] of ROUTES) {
     const m = hash.match(re);
     if (m) {

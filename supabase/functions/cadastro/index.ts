@@ -24,8 +24,8 @@ function normTag(t: string): string {
   return clean ? "#" + clean : "";
 }
 
-// Cria (ou reaproveita) uma chave da API para o IP desta execução, como o coletor faz.
-async function apiKey(): Promise<string> {
+// Login no site de desenvolvedores da Supercell (cookie da sessão)
+async function devSession(): Promise<Record<string, string>> {
   const email = Deno.env.get("COC_EMAIL"), password = Deno.env.get("COC_PASSWORD");
   if (!email || !password) throw new Error("COC_EMAIL/COC_PASSWORD não configurados na função");
   const login = await fetch(`${DEV}/api/login`, {
@@ -34,35 +34,49 @@ async function apiKey(): Promise<string> {
   if (!login.ok) throw new Error("falha no login do developer.clashofclans.com");
   const raw = (login.headers as any).getSetCookie?.() ?? (login.headers.get("set-cookie") || "").split(/,(?=[^;]+=)/);
   const cookie = raw.map((c: string) => c.split(";")[0].trim()).filter(Boolean).join("; ");
-  const h = { "Content-Type": "application/json", cookie };
-  const ip = (await (await fetch("https://api.ipify.org")).text()).trim();
+  return { "Content-Type": "application/json", cookie };
+}
+
+// Chave para um IP (cria se não existir; chaves antigas com o mesmo nome e outro IP são trocadas)
+async function keyFor(h: Record<string, string>, name: string, ip: string, revokeOld: boolean): Promise<string> {
   const keys = (await (await fetch(`${DEV}/api/apikey/list`, { method: "POST", headers: h, body: "{}" })).json()).keys || [];
-  const ok = keys.find((k: any) => k.name === KEY_NAME && (k.cidrRanges || []).includes(ip));
+  const ok = keys.find((k: any) => k.name === name && (k.cidrRanges || []).includes(ip));
   if (ok) return ok.key;
-  for (const k of keys.filter((k: any) => k.name === KEY_NAME)) {
+  if (revokeOld) for (const k of keys.filter((k: any) => k.name === name)) {
     await fetch(`${DEV}/api/apikey/revoke`, { method: "POST", headers: h, body: JSON.stringify({ id: k.id }) });
   }
   const r = await (await fetch(`${DEV}/api/apikey/create`, {
     method: "POST", headers: h,
-    body: JSON.stringify({ name: KEY_NAME, description: "Cadastro QG do Clã", cidrRanges: [ip], scopes: ["clash"] }),
+    body: JSON.stringify({ name, description: "QG do Clã", cidrRanges: [ip], scopes: ["clash"] }),
   })).json();
   if (!r?.key?.key) throw new Error("não consegui criar a chave da API");
   return r.key.key;
 }
 
+const timed = (ms: number) => AbortSignal.timeout(ms);
+
+// Confere o token na API oficial; se ela não responder, tenta pelo proxy da RoyaleAPI (IP fixo)
 async function verificar(tag: string, token: string): Promise<{ ok: boolean; nome?: string }> {
-  const key = await apiKey();
-  const r = await fetch(`https://api.clashofclans.com/v1/players/${encodeURIComponent(tag)}/verifytoken`, {
-    method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ token: String(token || "").trim() }),
-  });
-  if (r.status === 404) return { ok: false };
-  const j = await r.json().catch(() => ({}));
-  if (j.status !== "ok") return { ok: false };
-  const p = await (await fetch(`https://api.clashofclans.com/v1/players/${encodeURIComponent(tag)}`, {
-    headers: { Authorization: `Bearer ${key}` },
-  })).json().catch(() => ({}));
-  return { ok: true, nome: p?.name };
+  const h = await devSession();
+  const rotas: [string, () => Promise<string>][] = [
+    ["https://api.clashofclans.com/v1", async () => keyFor(h, KEY_NAME, (await (await fetch("https://api.ipify.org")).text()).trim(), true)],
+    ["https://cocproxy.royaleapi.dev/v1", () => keyFor(h, "qg-do-cla-proxy", "45.79.218.79", false)],
+  ];
+  let ultimoErro: unknown = null;
+  for (const [base, chave] of rotas) {
+    try {
+      const key = await chave();
+      const r = await fetch(`${base}/players/${encodeURIComponent(tag)}/verifytoken`, {
+        method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ token: String(token || "").trim() }), signal: timed(12000),
+      });
+      if (r.status === 404) return { ok: false };
+      if (r.status >= 500 || r.status === 403 || r.status === 429) { ultimoErro = new Error(`API ${r.status}`); continue; }
+      const j = await r.json().catch(() => ({}));
+      return { ok: j.status === "ok" };
+    } catch (e) { ultimoErro = e; }
+  }
+  throw ultimoErro ?? new Error("API do jogo sem resposta");
 }
 
 Deno.serve(async (req) => {
@@ -95,7 +109,7 @@ Deno.serve(async (req) => {
       if (!v.ok) return erro("Token inválido para essa tag. Gere um novo no jogo e tente de novo.");
       const { data: acc } = await admin.from("members_access").select("email").eq("email", email).maybeSingle();
       if (!acc) return erro("Sua conta não tem acesso ao app", 403);
-      await admin.from("members_access").update({ player_tag: tag }).eq("email", email);
+      await admin.from("members_access").update({ player_tag: tag, nome: pl.name }).eq("email", email);
       return json({ ok: true, tag, nome: pl.name });
     }
 

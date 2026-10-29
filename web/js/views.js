@@ -114,30 +114,51 @@ export function codeFrom(text) {
 export const fmtCode = (c) => (c && c.length === 10 ? `${c.slice(0, 5)}-${c.slice(5)}` : c || "");
 export const linkOf = (c) => `${location.origin}${location.pathname}#/e/${c}`;
 
-/** Primeira entrada por link livre: a pessoa diz qual vila é a dela */
+/** Entrada pelo site: obrigatório escolher a vila e provar com o token de API do jogo */
 export async function identify(root, done) {
   root.innerHTML = spinner();
   const list = await api.unclaimedPlayers().catch(() => []);
   const byClan = new Map();
   for (const p of list) { const k = p.clan_name || "Clã"; if (!byClan.has(k)) byClan.set(k, []); byClan.get(k).push(p); }
-  root.innerHTML = `<div class="topbar"><div><h1>Quem é você? 👋</h1><div class="sub">Escolha a sua vila para o QG te reconhecer</div></div></div>
-    <div class="card stack" style="max-width:640px">
+  const frame = (inner) => `<div class="login"><div class="box" style="max-width:520px">
+    <div class="brand"><div class="brand-mark">QG</div><b>QG do Clã</b></div>
+    <div class="card stack">${inner}</div>
+    <a class="btn ghost sm" href="#/login" style="justify-self:center">Sou admin / tenho código</a></div></div>`;
+
+  const pick = () => {
+    root.innerHTML = frame(`
+      <div><h2>Quem é você? 👋</h2><div class="muted" style="font-size:13.5px;margin-top:4px">Escolha a sua vila. No próximo passo você confirma com o token do jogo, assim ninguém entra no seu lugar.</div></div>
       <input class="input" id="qb" placeholder="Buscar pelo nome da vila" autocomplete="off">
-      <div class="list" id="ql">${[...byClan].map(([c, ps]) => `<div class="sec-h" style="margin:12px 0 4px"><b>${esc(c)}</b></div>` +
-        ps.map((p) => `<button class="row act who" data-tag="${esc(p.tag)}" data-n="${esc(p.name.toLowerCase())}" style="all:unset;display:flex;gap:12px;align-items:center;padding:10px 4px;cursor:pointer;border-bottom:1px solid var(--borda)">
-          ${thImg(p.th_level, 34)}<div class="grow"><div class="title">${esc(p.name)}</div><div class="sub">${esc(p.tag)}${p.role ? ` · ${esc(ROLE_LABEL[p.role] || p.role)}` : ""}</div></div></button>`).join("")).join("") || empty("Nenhuma vila livre", " Peça ao admin para ligar a sua.")}</div>
-      <button class="btn ghost sm" id="qskip" style="justify-self:center">Agora não</button>
-    </div>`;
-  root.querySelector("#qb").addEventListener("input", (e) => {
-    const t = e.target.value.trim().toLowerCase();
-    root.querySelectorAll(".who").forEach((b) => { b.style.display = !t || b.dataset.n.includes(t) ? "flex" : "none"; });
-  });
-  root.querySelectorAll(".who").forEach((b) => b.addEventListener("click", async () => {
-    if (b.dataset.c !== "1") { root.querySelectorAll(".who").forEach((x) => { x.dataset.c = ""; x.style.background = ""; }); b.dataset.c = "1"; b.style.background = "var(--acento-suave)"; toast("Toque de novo para confirmar"); return; }
-    try { const n = await api.claimVillage(b.dataset.tag); toast(`Bem-vindo, ${n}! ⚔️`); done(true); }
-    catch (err) { toast(err.message); }
-  }));
-  root.querySelector("#qskip").addEventListener("click", () => done(false));
+      <div id="ql" style="max-height:52vh;overflow:auto;margin:0 -6px;padding:0 6px">${[...byClan].map(([c, ps]) => `<div class="sec-h" style="margin:12px 0 4px"><b>${esc(c)}</b></div>` +
+        ps.map((p) => `<button class="who" data-tag="${esc(p.tag)}" data-name="${esc(p.name)}" data-th="${p.th_level}" data-n="${esc(p.name.toLowerCase())}" style="all:unset;box-sizing:border-box;width:100%;display:flex;gap:12px;align-items:center;padding:10px 4px;cursor:pointer;border-bottom:1px solid var(--borda)">
+          ${thImg(p.th_level, 34)}<div class="grow" style="min-width:0"><div class="title">${esc(p.name)}</div><div class="sub">${esc(p.tag)}${p.role ? ` · ${esc(ROLE_LABEL[p.role] || p.role)}` : ""}</div></div><span class="muted">›</span></button>`).join("")).join("") || empty("Nenhuma vila disponível", " Se você entrou no clã agora, espere a próxima atualização ou fale com um admin.")}</div>`);
+    root.querySelector("#qb").addEventListener("input", (e) => {
+      const t = e.target.value.trim().toLowerCase();
+      root.querySelectorAll(".who").forEach((b) => { b.style.display = !t || b.dataset.n.includes(t) ? "flex" : "none"; });
+    });
+    root.querySelectorAll(".who").forEach((b) => b.addEventListener("click", () => confirmar(b.dataset)));
+  };
+
+  const confirmar = ({ tag, name, th }, msg = "") => {
+    root.innerHTML = frame(`
+      <div style="display:flex;gap:12px;align-items:center">${thImg(+th, 48)}<div><h2 style="margin:0">${esc(name)}</h2><div class="muted num" style="font-size:13px">${esc(tag)}</div></div></div>
+      <div class="muted" style="font-size:13.5px">Para confirmar que a vila é sua, cole o <b>token de API</b> do jogo:</div>
+      <ol class="steps"><li>No jogo, abra <b>Configurações → Mais configurações</b>.</li><li>Em <b>Token de API</b>, toque em <b>Mostrar</b> e copie.</li><li>Cole aqui. O token muda de tempos em tempos: use o que aparece agora.</li></ol>
+      <form id="tf" class="stack">
+        <input class="input" id="tk" required autocapitalize="none" spellcheck="false" autocomplete="off" placeholder="ex.: abc12def">
+        <button class="btn primary" type="submit">Confirmar minha vila</button>
+      </form>
+      ${msg ? `<div class="bad-txt" style="font-size:13px">${esc(msg)}</div>` : ""}
+      <button class="btn ghost sm" type="button" id="back" style="justify-self:center">← Não é essa vila</button>`);
+    root.querySelector("#back").addEventListener("click", pick);
+    root.querySelector("#tf").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const btn = e.target.querySelector("button"); btn.disabled = true; btn.textContent = "Conferindo com o jogo…";
+      try { const r = await api.linkTag({ tag, token: root.querySelector("#tk").value }); toast(`Bem-vindo, ${r.nome || name}! ⚔️`); done(); }
+      catch (err) { confirmar({ tag, name, th }, err.message); }
+    });
+  };
+  pick();
 }
 
 export function noAccess(root, email) {

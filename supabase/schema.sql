@@ -879,3 +879,33 @@ begin
 end $$;
 revoke all on function qg_limpar_visitantes() from public, anon, authenticated;
 select cron.schedule('qg-limpar-visitantes', '17 6 * * 1', $$select public.qg_limpar_visitantes()$$);
+
+-- =====================================================================
+-- Quem entra pelo site (ou por link) só vira membro depois de provar a vila
+-- com o token de API do jogo (função "cadastro", ação vincular).
+-- =====================================================================
+create or replace function is_member() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (
+    select 1 from members_access
+    where lower(email) = lower(coalesce(auth.jwt() ->> 'email', ''))
+      and (player_tag is not null or is_admin or email not like 'm-%@qg-do-cla.app')
+  );
+$$;
+
+create or replace function is_registered() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from members_access where lower(email) = lower(coalesce(auth.jwt() ->> 'email', '')));
+$$;
+grant execute on function is_registered() to authenticated;
+
+create or replace function unclaimed_players()
+returns table (tag text, name text, th_level int, clan_name text, role text)
+language sql stable security definer set search_path = public as $$
+  select p.tag, p.name, p.th_level, p.clan_name, p.role from players p
+  where is_registered() and p.in_clan and not exists (select 1 from members_access m where m.player_tag = p.tag)
+  order by p.clan_name, p.name;
+$$;
+
+-- escolher a vila sem token não vale mais
+drop function if exists claim_my_village(text);

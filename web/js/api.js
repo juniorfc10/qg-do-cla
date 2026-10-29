@@ -126,7 +126,7 @@ const supabaseBackend = {
       rest(`members_access?select=player_tag,username,nome&email=eq.${q(mem?.email || "")}`).catch(() => []),
     ]);
     const r = rows?.[0] || {};
-    return { email: mem?.email, member: !!member, admin: !!admin, tag: r.player_tag || null, username: r.username || null, nome: r.nome || null };
+    return { email: mem?.email, member: !!member, admin: !!admin, registered: (rows || []).length > 0, tag: r.player_tag || null, username: r.username || null, nome: r.nome || null };
   },
   async signup({ usuario, senha, tag, token }) {
     const r = await fetch(`${BASE}/functions/v1/cadastro`, {
@@ -246,7 +246,6 @@ const supabaseBackend = {
   adminNewLink(email) { return rest("rpc/admin_new_link", { method: "POST", body: { p_email: email } }); },
   adminRevokeLinks(email) { return rest("rpc/admin_revoke_links", { method: "POST", body: { p_email: email } }); },
   unclaimedPlayers() { return rest("rpc/unclaimed_players", { method: "POST", body: {} }); },
-  claimVillage(tag) { return rest("rpc/claim_my_village", { method: "POST", body: { p_tag: tag } }); },
   myAccessCode(novo = false) { return rest("rpc/my_access_code", { method: "POST", body: { p_novo: !!novo } }); },
   adminCreateUser({ username, password, isAdmin, nome, playerTag }) {
     return rest("rpc/admin_create_user", { method: "POST", body: { p_username: username, p_password: password, p_is_admin: !!isAdmin, p_nome: nome || null, p_player_tag: playerTag || null } });

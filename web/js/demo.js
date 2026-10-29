@@ -359,7 +359,6 @@ export function demoBackend() {
     adminRevokeLinks: async () => delay(null),
     myAccessCode: async () => delay("K7M2QX9PRT"),
     unclaimedPlayers: () => delay(D.players.filter((p) => p.in_clan).slice(0, 12).map((p) => ({ tag: p.tag, name: p.name, th_level: p.th_level, clan_name: p.clan_name, role: p.role }))),
-    claimVillage: async () => delay("Você"),
     refreshNow: () => delay({ ok: true }),
     lastRun: () => delay({ finished_at: D.clans[0].updated_at, ok: true }),
     players: ({ all = false, clan } = {}) => delay(D.players.filter((p) => (all || p.in_clan) && (!clan || p.clan_tag === clan)).sort((a, b) => b.th_level - a.th_level || b.exp_level - a.exp_level)),
