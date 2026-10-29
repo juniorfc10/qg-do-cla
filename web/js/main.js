@@ -130,6 +130,16 @@ async function route() {
     }
   }
 
+  // Diagnóstico: qg-do-cla.vercel.app/#/diag (sem depender de nada carregar)
+  if (/^#\/diag/.test(hash)) {
+    root.innerHTML = spinner();
+    const d = await api.diag?.().catch((e) => ({ erro: e.message })) || { demo: true };
+    root.innerHTML = `<div class="login"><div class="box" style="max-width:560px"><div class="card stack"><h2>Diagnóstico</h2>
+      <pre style="white-space:pre-wrap;font-size:13px;margin:0">${esc(Object.entries(d).map(([k, v]) => `${k}: ${typeof v === "object" ? JSON.stringify(v) : v}`).join("\n"))}</pre>
+      <a class="btn" href="#/">Voltar</a><a class="btn ghost sm" href="#/login">Tela de entrada</a></div></div></div>`;
+    return;
+  }
+
   // Tela de login só quando a pessoa pede (admin, código pessoal)
   if (/^#\/login/.test(hash)) return V.login(root, APP);
 

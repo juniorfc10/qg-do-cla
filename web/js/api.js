@@ -44,7 +44,8 @@ async function token() {
     renovando = (async () => {
       // o app Android pode ter renovado em segundo plano: usa a sessão dele se for mais nova
       const nat = sessaoDoApp();
-      if (nat && nat.refresh_token !== mem.refresh_token && nat.expires_at - 60 > Date.now() / 1000) {
+      const mesma = nat && (nat.email || "").toLowerCase() === (mem.email || "").toLowerCase();
+      if (mesma && nat.refresh_token !== mem.refresh_token && nat.expires_at - 60 > Date.now() / 1000) {
         mem = { access_token: nat.access_token, refresh_token: nat.refresh_token, expires_at: nat.expires_at, email: nat.email || mem.email };
         store.set(mem); return true;
       }
@@ -52,7 +53,7 @@ async function token() {
         method: "POST", headers: { apikey: ANON, "Content-Type": "application/json" }, body: JSON.stringify({ refresh_token: rt }),
       });
       let r = await tenta(mem.refresh_token);
-      if (!r.ok && nat?.refresh_token && nat.refresh_token !== mem.refresh_token) r = await tenta(nat.refresh_token);
+      if (!r.ok && mesma && nat.refresh_token !== mem.refresh_token) r = await tenta(nat.refresh_token);
       if (!r.ok) { mem = null; store.set(null); shareSession(); return false; }
       saveSession(await r.json());
       return true;
@@ -185,6 +186,19 @@ const supabaseBackend = {
 
   // ---------- dados ----------
   clans() { return rest("clan?select=*&order=position.asc.nullslast,name.asc"); },
+  async diag() {
+    const out = { email: mem?.email || null, expira_em: mem ? new Date(mem.expires_at * 1000).toLocaleString("pt-BR") : null };
+    const tenta = async (k, f) => { try { out[k] = await f(); } catch (e) { out[k] = "ERRO: " + e.message; } };
+    await tenta("is_member", () => rest("rpc/is_member", { method: "POST", body: {} }));
+    await tenta("is_admin", () => rest("rpc/is_admin", { method: "POST", body: {} }));
+    await tenta("is_registered", () => rest("rpc/is_registered", { method: "POST", body: {} }));
+    await tenta("minha_linha", async () => JSON.stringify(await rest(`members_access?select=email,is_admin,player_tag,nome&email=eq.${encodeURIComponent(mem?.email || "")}`)));
+    await tenta("clas", async () => (await rest("clan?select=tag")).length);
+    await tenta("ultima_coleta", async () => (await rest("collector_runs?select=finished_at&ok=eq.true&order=finished_at.desc&limit=1"))?.[0]?.finished_at || "nenhuma");
+    try { out.app = window.QGNative ? "app Android" : "navegador"; out.sessao_app = JSON.parse(window.QGNative?.getSession?.() || "null")?.email || null; } catch { /* */ }
+    out.agente = navigator.userAgent.match(/QGdoClaApp\/[\d.]+/)?.[0] || "-";
+    return out;
+  },
   refreshNow() { return rest("rpc/qg_atualizar_agora", { method: "POST", body: {} }); },
   async lastRun() { return (await rest("collector_runs?select=*&ok=eq.true&order=finished_at.desc&limit=1"))?.[0] || null; },
   players({ all = false, clan } = {}) {
