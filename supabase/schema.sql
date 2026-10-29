@@ -860,3 +860,22 @@ grant execute on function admin_revoke_links(text) to authenticated;
 grant execute on function my_access_code(boolean) to authenticated;
 
 -- Remover usuário: também apaga as contas criadas por link (m-...@qg-do-cla.app já é coberto pelo like abaixo)
+
+-- Visitantes (entrada aberta) que nunca disseram a vila e sumiram há 30 dias: limpa toda semana
+create or replace function qg_limpar_visitantes() returns int
+language plpgsql security definer set search_path = public, auth as $$
+declare n int;
+begin
+  with velhos as (
+    select m.email from members_access m join auth.users u on lower(u.email) = lower(m.email)
+    where m.email like 'm-%@qg-do-cla.app' and m.player_tag is null and not m.is_admin
+      and coalesce(m.nome, 'Visitante') = 'Visitante'
+      and not exists (select 1 from acesso_links l where l.email = m.email and not l.revoked)
+      and coalesce(u.last_sign_in_at, u.created_at) < now() - interval '30 days'
+  ), del as (delete from members_access where email in (select email from velhos) returning email)
+  delete from auth.users where email in (select email from del);
+  get diagnostics n = row_count;
+  return n;
+end $$;
+revoke all on function qg_limpar_visitantes() from public, anon, authenticated;
+select cron.schedule('qg-limpar-visitantes', '17 6 * * 1', $$select public.qg_limpar_visitantes()$$);

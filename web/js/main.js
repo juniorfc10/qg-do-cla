@@ -61,7 +61,7 @@ function shell() {
   const links = () => NAV.filter(([h]) => me?.admin || !ADMIN_ONLY.test(h))
     .map(([h, label, icon, re]) => `<a class="nav-link ${re.test(hash) ? "on" : ""}" href="${h}" data-label="${label}" aria-label="${label}">${icon}<span>${label}</span></a>`).join("");
   const themeIcon = currentTheme() === "dark" ? ICONS.sun : ICONS.moon;
-  const initial = esc((me?.email || "?")[0].toUpperCase());
+  const initial = esc((me?.nome || me?.email || "?")[0].toUpperCase());
   return `
   <div class="app">
     <aside class="side">
@@ -82,7 +82,7 @@ function shell() {
         <div class="updated">
           <button class="refresh" data-act="refresh" title="Buscar dados novos do jogo agora">Atualizado ${esc(ago(lastRun?.finished_at))} <span aria-hidden="true">⟳</span></button>
           <button class="icon-btn mobile-only" data-act="theme" aria-label="Trocar tema" style="width:36px;height:36px">${themeIcon}</button>
-          <a class="user" href="#/conta" title="Minha conta"><div class="avatar">${initial}</div><div>${esc(me?.email?.split("@")[0] || "")}<small>${me?.admin ? "Admin" : "Membro"}</small></div></a>
+          <a class="user" href="#/conta" title="Minha conta"><div class="avatar">${initial}</div><div>${esc(me?.nome || me?.username || me?.email?.split("@")[0] || "")}<small>${me?.admin ? "Admin" : "Membro"}</small></div></a>
           <a class="icon-btn mobile-only" href="#/conta" aria-label="Minha conta" style="width:36px;height:36px"><div class="avatar" style="width:30px;height:30px;font-size:12px">${initial}</div></a>
         </div>
       </div>
@@ -130,7 +130,15 @@ async function route() {
     }
   }
 
-  if (!api.isDemo && !api.session()) return V.login(root, APP);
+  // Tela de login só quando a pessoa pede (admin, código pessoal)
+  if (/^#\/login/.test(hash)) return V.login(root, APP);
+
+  // Acesso aberto: quem abre o site entra direto como visitante (cada aparelho tem a sua sessão)
+  if (!api.isDemo && !api.session()) {
+    root.innerHTML = spinner();
+    try { await api.guestLogin(); me = null; }
+    catch (e) { return V.login(root, APP, e.message); }
+  }
 
   if (!me) {
     root.innerHTML = spinner();

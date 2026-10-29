@@ -137,10 +137,12 @@ const supabaseBackend = {
     if (!r.ok || !j.ok) throw new Error(j.erro || (r.status === 404 ? "O cadastro ainda não foi ativado pelo admin" : `Erro ${r.status}`));
     return j;
   },
-  async linkLogin(codigo) {
+  async linkLogin(codigo) { return this._entrar({ codigo }); },
+  async guestLogin() { return this._entrar({ livre: true }); },
+  async _entrar(body) {
     const r = await fetch(`${BASE}/functions/v1/entrar`, {
       method: "POST", headers: { apikey: ANON, Authorization: `Bearer ${ANON}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ codigo }),
+      body: JSON.stringify(body),
     });
     const j = await r.json().catch(() => ({}));
     if (!r.ok || !j.ok) throw new Error(j.erro || (r.status === 404 ? "Link ou código inválido" : `Erro ${r.status}`));

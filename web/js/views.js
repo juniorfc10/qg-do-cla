@@ -22,12 +22,12 @@ export function login(root, app, msg = "") {
       <div class="brand"><div class="brand-mark">QG</div><b>${esc(app)}</b></div>
       <div class="card stack">
         ${step === "link" ? `
-          <div><h2>Entrar</h2><div class="muted" style="font-size:13.5px;margin-top:4px">Toque no link que o admin do clã te mandou, ou cole o link ou o código aqui.</div></div>
+          <div><h2>Entrar com código</h2><div class="muted" style="font-size:13.5px;margin-top:4px">Para quem tem um código pessoal (ou link) do QG. Para só ver o clã, não precisa: é só voltar.</div></div>
           <form id="f" class="stack">
             <div class="field"><label for="lc">Link ou código</label><input id="lc" class="input" required autocapitalize="characters" autocomplete="one-time-code" spellcheck="false" placeholder="ex.: K7M2Q-X9PRT"></div>
             <button class="btn primary" type="submit">Entrar</button>
           </form>
-          <div class="muted" style="font-size:12.5px">Não tem? Peça o seu ao admin do clã. Não precisa criar conta nem usar e-mail.</div>
+          <a class="btn ghost sm" href="#/" style="justify-self:center">Voltar sem entrar</a>
           <button class="btn ghost sm" type="button" id="toSenha" style="justify-self:center">Entrar com usuário e senha</button>` : step === "senha" ? `
           <div><h2>Entrar</h2><div class="muted" style="font-size:13.5px;margin-top:4px">Use o usuário e a senha que o admin do clã cadastrou para você.</div></div>
           <form id="f" class="stack">
@@ -922,6 +922,8 @@ function bindLinkBox(root) {
   root.querySelectorAll("[data-copytxt]").forEach((b) => b.addEventListener("click", () => copy(b.dataset.copytxt, "Mensagem copiada")));
 }
 
+const isGuest = (a) => /^m-/.test(a.email || "") && !a.player_tag && !a.is_admin && (a.nome || "Visitante") === "Visitante";
+
 export async function access(view, { me }) {
   if (!me.admin) { view.innerHTML = empty("Só admins podem gerenciar o acesso"); return; }
   let created = null;
@@ -962,7 +964,8 @@ export async function access(view, { me }) {
       </div>
       <div class="card">
         <div class="card-h"><h3>Usuários</h3><span class="hint">${list.length}</span></div>
-        <div class="list">${list.map((a) => {
+        ${list.some(isGuest) ? `<div class="muted" style="font-size:12.5px;margin-bottom:6px">👀 ${list.filter(isGuest).length} visitante(s) sem vila escolhida (entraram pelo link do site). Somem sozinhos após 30 dias parados.</div>` : ""}
+        <div class="list">${list.filter((a) => !isGuest(a)).map((a) => {
           const isMe = a.email === me.email;
           return `<div class="row act">
             <div class="avatar" style="flex:none">${esc(((a.nome || a.username || a.email)[0] || "?").toUpperCase())}</div>
@@ -1025,6 +1028,11 @@ export async function account(view, { me }) {
   view.innerHTML = `
   <div class="topbar"><div><h1>Minha conta</h1><div class="sub">${esc(me.nome || (me.email?.endsWith("@qg-do-cla.app") ? me.email.split("@")[0] : me.email) || "")} · ${me.admin ? "Admin" : "Membro"}</div></div></div>
   <div class="grid g2" style="align-items:start">
+    <div class="card stack">
+      <h3>${/^m-/.test(me.email || "") ? "Entrar como admin ou com meu código" : "Trocar de conta"}</h3>
+      <div class="muted" style="font-size:13px">Admins entram com usuário e senha. Quem recebeu um código pessoal também entra por aqui.</div>
+      <a class="btn sm" href="#/login" style="justify-self:start">Abrir tela de entrada</a>
+    </div>
     <div class="card stack" id="cc">
       <h3>Entrar em outro aparelho</h3>
       <div class="muted" style="font-size:13px">No celular ou tablet, abra o app e digite este código (ou mande o link para você mesmo).</div>
