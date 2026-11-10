@@ -842,3 +842,80 @@ th { font-family: var(--font-jogo); font-weight: 400; text-transform: uppercase;
 /* tema escuro: degradê mais fechado, para o texto branco dos botões e do item ativo continuar legível */
 :root[data-theme="dark"] { --degrade: linear-gradient(135deg, #6c63e6, #7a5fe0 55%, #d9488c); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]):not([data-theme="clash"]) { --degrade: linear-gradient(135deg, #6c63e6, #7a5fe0 55%, #d9488c); } }
+
+/* =====================================================================
+   Tema Clash v2 — mesmo visual da página de apresentação:
+   cenário noturno ao fundo, letras com contorno, pergaminho em relevo, madeira e ouro.
+   Fora dos painéis o texto é creme; dentro deles, marrom.
+   ===================================================================== */
+:root[data-theme="clash"] { --tinta: #fff3d6; --tinta-2: #e6dcc4; --tinta-3: #c9bb9c; --acento: #ffc928; }
+:root[data-theme="clash"] :is(.card, .kpi, .hero, .seg, .clan-switch, .chip, .btn, .input, .select, .demo-banner, .toast, .pod, .login .box, .qg-modal-box, .preset, .wslider, .wcheck) {
+  --tinta: #3b230d; --tinta-2: #6a4724; --tinta-3: #8e6a40; --acento: #b56a0c; color: var(--tinta);
+}
+:root[data-theme="clash"] body { background: #0c1626; color: var(--tinta); }
+:root[data-theme="clash"] body::before {
+  content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background: url(../img/cena.svg) center bottom / cover no-repeat, #0c1626;
+}
+:root[data-theme="clash"] body::after { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: rgb(8 14 26 / .35); }
+
+/* títulos de página: brancos com contorno, grandes */
+:root[data-theme="clash"] .topbar h1, :root[data-theme="clash"] #view > .stack > h1 {
+  color: #fff; -webkit-text-fill-color: #fff; -webkit-text-stroke: 1.6px var(--contorno); paint-order: stroke fill;
+  text-shadow: 0 4px 0 var(--contorno), 0 8px 18px rgb(0 0 0 / .45); font-size: 46px;
+}
+:root[data-theme="clash"] .topbar .sub { color: #ffe9a8; font-weight: 700; text-shadow: 0 2px 6px rgb(0 0 0 / .7); }
+:root[data-theme="clash"] .hero h1 { font-size: 40px; }
+
+/* pergaminho em relevo */
+:root[data-theme="clash"] :is(.card, .hero) {
+  background: linear-gradient(180deg, #f6e6c2, #ecd3a0); border: 3px solid #7a4f22; border-radius: 20px;
+  box-shadow: 0 7px 0 #4f2f12, 0 22px 30px -12px rgb(0 0 0 / .65), inset 0 0 0 3px rgb(255 255 255 / .4);
+}
+:root[data-theme="clash"] .card > .card-h:first-child { margin: -20px -20px 14px; border-radius: 15px 15px 0 0; background: linear-gradient(180deg, #8a5a2b, #5f3a17); border-bottom: 3px solid #3a2109; }
+:root[data-theme="clash"] .card > .card-h:first-child :is(h3, h2) { color: #ffc928; font-size: 17px; text-shadow: 0 2px 0 var(--contorno); }
+:root[data-theme="clash"] a.card:hover, :root[data-theme="clash"] .vlink:hover { border-color: #7a4f22; transform: translateY(-4px); box-shadow: 0 11px 0 #4f2f12, 0 26px 34px -12px rgb(0 0 0 / .7), inset 0 0 0 3px rgb(255 255 255 / .4); }
+
+/* indicadores: placas com número grosso */
+:root[data-theme="clash"] .kpi { border-width: 3px; border-radius: 18px; box-shadow: 0 6px 0 rgb(40 22 6 / .75), 0 16px 22px -10px rgb(0 0 0 / .6), inset 0 0 0 2px rgb(255 255 255 / .45); }
+:root[data-theme="clash"] .kpi .value { font-size: 36px; }
+
+/* ferramentas e guias: medalhão azul com aro dourado, como na apresentação */
+:root[data-theme="clash"] .tools-grid { gap: 22px; }
+:root[data-theme="clash"] .tool { text-align: center; justify-items: center; padding-top: 20px; }
+:root[data-theme="clash"] .tool-ico { width: 68px; height: 68px; border-radius: 50%; font-size: 30px; background: radial-gradient(circle at 35% 30%, #5a8fd0, #1f4f93); border: 4px solid #f0c040; box-shadow: 0 5px 0 #0d2a55, inset 0 3px 0 rgb(255 255 255 / .35); }
+:root[data-theme="clash"] .tool b { font-size: 19px; color: #3b230d; text-shadow: 0 2px 0 rgb(255 255 255 / .6); }
+
+/* botões e controles */
+:root[data-theme="clash"] .btn { font-family: var(--font-jogo); font-weight: 400; letter-spacing: .04em; text-transform: uppercase; border-radius: 14px; }
+:root[data-theme="clash"] .btn.sm { border-radius: 11px; }
+:root[data-theme="clash"] .btn.ghost { color: inherit; }
+:root[data-theme="clash"] .linkbtn { color: #b56a0c; }
+:root[data-theme="clash"] #view > .stack > div > a.muted, :root[data-theme="clash"] #view > .stack > .muted { color: #e6dcc4; text-shadow: 0 1px 4px rgb(0 0 0 / .7); }
+:root[data-theme="clash"] .check { text-shadow: 0 1px 4px rgb(0 0 0 / .7); font-weight: 700; }
+:root[data-theme="clash"] .headbar .refresh { color: #ffe9a8; }
+:root[data-theme="clash"] .avatar { background: var(--degrade); color: #3b230d; border: 2px solid #8a4b00; }
+:root[data-theme="clash"] .tier, :root[data-theme="clash"] .th { border: 1.5px solid rgb(59 35 13 / .35); }
+
+/* gráficos em ouro */
+:root[data-theme="clash"] .chart .mark { fill: #f5b80c; stroke: #8a4b00; stroke-width: 1.5; }
+:root[data-theme="clash"] .chart .line { stroke: #b56a0c; }
+:root[data-theme="clash"] .gauge .g-fg { stroke: #f39a00; }
+:root[data-theme="clash"] .gauge .g-v { text-shadow: 0 2px 0 rgb(255 255 255 / .6); }
+
+/* menu lateral e barra do celular */
+:root[data-theme="clash"] .side { background: linear-gradient(180deg, #8a5a2b, #5f3a17); border-right: 3px solid #3a2109; box-shadow: inset -2px 0 0 rgb(255 255 255 / .12); }
+:root[data-theme="clash"] .nav-link.on { border: 2px solid #8a4b00; }
+@media (max-width: 860px) {
+  :root[data-theme="clash"] .topbar h1, :root[data-theme="clash"] #view > .stack > h1 { font-size: 34px; -webkit-text-stroke-width: 1.3px; }
+  :root[data-theme="clash"] .hero h1 { font-size: 30px; }
+  :root[data-theme="clash"] .bottom-nav { background: linear-gradient(180deg, #8a5a2b, #5f3a17); border: 3px solid #3a2109; border-radius: 22px; box-shadow: 0 6px 0 #2a1606, 0 18px 30px -8px rgb(0 0 0 / .7), inset 0 2px 0 rgb(255 255 255 / .2); }
+  :root[data-theme="clash"] .bottom-nav .nav-link { color: #f3dcb0; border-radius: 14px; }
+  :root[data-theme="clash"] .kpi .value { font-size: 30px; }
+  :root[data-theme="clash"] .card > .card-h:first-child { margin: -20px -20px 12px; }
+  :root[data-theme="clash"] .clan-switch { width: 100%; }
+  :root[data-theme="clash"] .tools-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+  :root[data-theme="clash"] .tool .muted { display: none; }
+  :root[data-theme="clash"] .tool b { font-size: 15px; }
+}
+@media (min-width: 861px) { .filters .select { width: auto; } }
