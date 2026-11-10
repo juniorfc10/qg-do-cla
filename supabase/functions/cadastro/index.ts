@@ -109,7 +109,7 @@ Deno.serve(async (req) => {
       const { data: u } = await admin.auth.getUser(jwt);
       const email = u?.user?.email;
       if (!email) return erro("Entre na sua conta antes de vincular", 401);
-      if (dono && dono.email.toLowerCase() !== email.toLowerCase()) return erro("Essa vila já está vinculada a outra conta");
+      if (dono && dono.email.toLowerCase() !== email.toLowerCase()) return erro("Essa vila já está vinculada a outra conta. Se a conta é sua, entre nela (e-mail, usuário ou código).");
       if (exigirToken) {
         const v = await verificar(tag, b.token);
         if (!v.ok) return erro("Token inválido para essa tag. Gere um novo no jogo e tente de novo.");

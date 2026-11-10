@@ -129,6 +129,7 @@ export async function identify(root, done, { pular } = {}) {
     <div class="brand"><div class="brand-mark">QG</div><b>QG do Clã</b></div>
     <div class="card stack">${inner}</div>
     ${pular ? `<button class="btn ghost sm" type="button" id="pular" style="justify-self:center">Entrar sem informar a vila</button>` : ""}
+    <a class="btn ghost sm" href="#/login/admin" style="justify-self:center">Já tenho conta: entrar com e-mail, usuário ou código</a>
     ${/QGdoClaApp/.test(navigator.userAgent) ? "" : `<a class="btn" href="app/qg-do-cla.apk" style="justify-self:center">📥 Baixar o app para Android</a>`}</div></div>`;
   pularAtual = pular;
   if (!pularLigado) { pularLigado = true; root.addEventListener("click", (e) => { if (e.target.closest("#pular")) pularAtual?.(); }); }
@@ -173,7 +174,8 @@ export async function identify(root, done, { pular } = {}) {
   const confirmar = ({ tag, name, th, role }, msg = "") => {
     const lider = ["leader", "coLeader"].includes(role);
     const head = `<div style="display:flex;gap:12px;align-items:center">${th ? thImg(+th, 48) : ""}<div><h2 style="margin:0">${esc(name)}</h2><div class="muted num" style="font-size:13px">${esc(tag)}</div></div></div>`;
-    const erro = msg ? `<div class="bad-txt" style="font-size:13px">${esc(msg)}</div>` : "";
+    const erro = msg ? `<div class="bad-txt" style="font-size:13px">${esc(msg)}</div>${/vinculada|tem conta/i.test(msg)
+      ? `<a class="btn sm" href="#/login/admin" style="justify-self:start">Essa vila é minha: entrar na minha conta</a>` : ""}` : "";
     const back = `<button class="btn ghost sm" type="button" id="back" style="justify-self:center">← Não é essa vila</button>`;
     if (!exigir) {
       root.innerHTML = frame(`${head}<div class="muted" style="font-size:13.5px">É você? Ao entrar, o QG liga esta vila ao seu aparelho.</div>
@@ -210,6 +212,7 @@ export function boasVindas(root, { entrar, tag }) {
       <div class="muted" style="font-size:14px">Guerras, liga, jogadores e eventos do clã. Se quiser, informe a sua vila para ver os seus heróis e o seu desempenho em destaque.</div>
       <button class="btn primary" id="bvEntrar" style="font-size:18px;padding:14px">Entrar</button>
       <button class="btn" id="bvTag">Colocar a tag da minha vila</button>
+      <a class="btn ghost sm" href="#/login/admin" style="justify-self:center">Já tenho conta: entrar com e-mail, usuário ou código</a>
     </div>
     ${/QGdoClaApp/.test(navigator.userAgent) ? "" : `<a class="btn ghost sm" href="app/qg-do-cla.apk" style="justify-self:center">📥 Baixar o app para Android</a>`}
   </div></div>`;
