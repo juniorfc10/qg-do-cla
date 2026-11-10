@@ -1122,3 +1122,45 @@ drop policy if exists "lider grava politica" on bonus_policy;
 create policy "lider grava politica" on bonus_policy for insert to authenticated with check (can_lead());
 drop policy if exists "lider atualiza politica" on bonus_policy;
 create policy "lider atualiza politica" on bonus_policy for update to authenticated using (can_lead()) with check (can_lead());
+
+-- =====================================================================
+-- Ritmo do coletor (≈1.900 min/mês do GitHub Actions):
+--   última hora da guerra ............................ a cada 5 min
+--   1 h antes até 2 h depois do início / últimas 4 h .. a cada 10 min
+--   Liga em andamento (resto do dia) ................. a cada 20 min
+--   raides e Jogos do Clã ............................ a cada 30 min
+--   resto do tempo ................................... a cada 45 min
+-- =====================================================================
+create or replace function public.qg_evento_ativo(p_now timestamptz default now()) returns text
+language sql stable security definer set search_path = public as $$
+  select case
+    when exists (select 1 from wars w where w.state = 'inWar' and w.end_time > p_now and w.end_time <= p_now + interval '1 hour') then 'guerra_final'
+    when exists (select 1 from wars w where
+                   (w.start_time between p_now - interval '2 hours' and p_now + interval '1 hour')
+                or (w.state = 'inWar' and w.end_time > p_now and w.end_time <= p_now + interval '4 hours')) then 'guerra'
+    when exists (select 1 from wars w where w.war_type = 'cwl' and w.state in ('preparation', 'inWar') and w.end_time > p_now) then 'liga'
+    -- jogos do clã: dia 22 05:00 UTC até dia 28 11:00 UTC
+    when p_now >= make_timestamptz(extract(year from p_now at time zone 'UTC')::int, extract(month from p_now at time zone 'UTC')::int, 22, 5, 0, 0, 'UTC')
+     and p_now <= make_timestamptz(extract(year from p_now at time zone 'UTC')::int, extract(month from p_now at time zone 'UTC')::int, 28, 11, 0, 0, 'UTC') then 'jogos'
+    -- raides: sexta 07:00 UTC até segunda 08:00 UTC
+    when extract(isodow from p_now at time zone 'UTC') in (6, 7)
+      or (extract(isodow from p_now at time zone 'UTC') = 5 and extract(hour from p_now at time zone 'UTC') >= 7)
+      or (extract(isodow from p_now at time zone 'UTC') = 1 and extract(hour from p_now at time zone 'UTC') < 8) then 'raides'
+    else null end
+$$;
+
+create or replace function public.qg_coletor_tick() returns text
+language plpgsql security definer set search_path = public, vault as $$
+declare ev text := qg_evento_ativo(); passo interval; ultimo timestamptz;
+begin
+  if not exists (select 1 from vault.secrets where name = 'github_token') then return 'sem token'; end if;
+  passo := case ev when 'guerra_final' then interval '5 minutes' when 'guerra' then interval '10 minutes'
+                   when 'liga' then interval '20 minutes' when 'jogos' then interval '30 minutes'
+                   when 'raides' then interval '30 minutes' else interval '45 minutes' end;
+  -- conta também as coletas que vieram do agendamento reserva do GitHub e do botão do app
+  select greatest((select max(at) from coletor_disparos), (select max(started_at) from collector_runs)) into ultimo;
+  if ultimo is not null and ultimo > now() - passo + interval '2 minutes' then return 'cedo'; end if;
+  perform qg_disparar_coletor(coalesce(ev, 'agenda'));
+  return 'disparado ' || coalesce(ev, 'normal');
+end $$;
+revoke all on function public.qg_coletor_tick() from public, anon, authenticated;
