@@ -93,7 +93,8 @@ Deno.serve(async (req) => {
   if (!tag) return erro("Informe a tag da sua vila (ex.: #QY8R9PVYV)");
   // Gestão → Identificação: o admin pode dispensar o token ao vincular a vila (cadastro de conta continua pedindo)
   const { data: aj } = await admin.from("qg_ajustes").select("exigir_token").eq("id", 1).maybeSingle();
-  const exigirToken = b.acao !== "vincular" || aj?.exigir_token !== false;
+  // token informado (mesmo quando dispensado) é sempre conferido: é o que libera admin para líder/colíder
+  const exigirToken = b.acao !== "vincular" || aj?.exigir_token !== false || !!String(b.token || "").trim();
   if (exigirToken && !String(b.token || "").trim()) return erro("Informe o token de API do jogo");
 
   // a vila precisa estar em um dos clãs acompanhados
@@ -115,8 +116,9 @@ Deno.serve(async (req) => {
       }
       const { data: acc } = await admin.from("members_access").select("email").eq("email", email).maybeSingle();
       if (!acc) return erro("Sua conta não tem acesso ao app", 403);
-      await admin.from("members_access").update({ player_tag: tag, nome: pl.name }).eq("email", email);
-      return json({ ok: true, tag, nome: pl.name });
+      await admin.from("members_access").update({ player_tag: tag, nome: pl.name, tag_verificada: exigirToken }).eq("email", email);
+      const lider = ["leader", "coLeader"].includes(pl.role);
+      return json({ ok: true, tag, nome: pl.name, lider, verificada: exigirToken });
     }
 
     // cadastrar
@@ -137,7 +139,7 @@ Deno.serve(async (req) => {
     });
     if (e1) return erro(/already/i.test(e1.message) ? "Esse usuário já existe, escolha outro" : e1.message);
     const { error: e2 } = await admin.from("members_access").insert({
-      email, username: usuario, nome: pl.name, player_tag: tag, is_admin: false,
+      email, username: usuario, nome: pl.name, player_tag: tag, is_admin: false, tag_verificada: true,
     });
     if (e2) return erro(e2.message);
     return json({ ok: true, usuario, nome: pl.name });

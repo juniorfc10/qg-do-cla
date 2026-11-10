@@ -1281,3 +1281,46 @@ language sql stable security definer set search_path = public as $$
            or coalesce((select acesso_livre from qg_ajustes where id = 1), false))
   );
 $$;
+
+-- ---------------------------------------------------------------------
+-- Líder e colíder viram admin do QG (Gestão → Identificação → "Líder e colíderes são admins").
+-- Só vale para vila confirmada: tag_verificada = false quando a pessoa vinculou sem o token do jogo.
+-- (null = vínculo feito por um admin ou antes desta regra: confiável.)
+-- ---------------------------------------------------------------------
+alter table members_access add column if not exists tag_verificada boolean;
+alter table qg_ajustes add column if not exists lideres_admin boolean not null default true;
+
+-- vínculo mudado por um admin (Gestão) volta a ser confiável; a função "cadastro" (service role) grava o valor certo
+create or replace function members_access_tag_trg() returns trigger
+language plpgsql as $$
+begin
+  if new.player_tag is distinct from old.player_tag and coalesce(auth.role(), '') <> 'service_role' then
+    new.tag_verificada := null;
+  end if;
+  return new;
+end $$;
+drop trigger if exists members_access_tag on members_access;
+create trigger members_access_tag before update on members_access for each row execute function members_access_tag_trg();
+
+create or replace function is_admin() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (
+    select 1 from members_access ma left join players pl on pl.tag = ma.player_tag
+    where lower(ma.email) = lower(coalesce(auth.jwt() ->> 'email', ''))
+      and (ma.is_admin
+           or (pl.in_clan and pl.role in ('leader', 'coLeader') and coalesce(ma.tag_verificada, true)
+               and coalesce((select lideres_admin from qg_ajustes where id = 1), true)))
+  );
+$$;
+
+create or replace function can_lead() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (
+    select 1 from members_access ma left join players pl on pl.tag = ma.player_tag
+    where lower(ma.email) = lower(coalesce(auth.jwt() ->> 'email', ''))
+      and (ma.is_admin or (pl.in_clan and pl.role in ('leader', 'coLeader') and coalesce(ma.tag_verificada, true)))
+  );
+$$;
+
+-- vínculo antigo sem token: desativado (o app usa a função "cadastro", que respeita os ajustes)
+revoke execute on function claim_my_village(text) from authenticated;

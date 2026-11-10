@@ -384,8 +384,8 @@ export function demoBackend() {
     logout: async () => {},
     me: () => delay({ email: "voce@exemplo.com", member: true, admin: !new URLSearchParams(location.search).has("membro"), tag: D.players[0].tag, username: "voce" }),
     signup: async () => delay({ ok: true }),
-    linkTag: async ({ tag }) => delay({ ok: true, tag }),
-    ajustesQG: async () => delay({ exigir_token: X.aj?.exigir_token ?? true, acesso_livre: X.aj?.acesso_livre ?? true }),
+    linkTag: async ({ tag, token }) => delay({ ok: true, tag, lider: true, verificada: !!token }),
+    ajustesQG: async () => delay({ exigir_token: X.aj?.exigir_token ?? true, acesso_livre: X.aj?.acesso_livre ?? true, lideres_admin: X.aj?.lideres_admin ?? true }),
     salvarAjustesQG: async (p) => { X.aj = { ...(X.aj || {}), ...p }; return delay(1); },
     village: async (tag) => {
       if (tag !== D.players[0].tag) return delay(null);
