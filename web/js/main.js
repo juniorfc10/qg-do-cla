@@ -5,6 +5,7 @@ import { eventos } from "./eventos.js";
 import * as C from "./conta.js";
 import * as G from "./guerra.js";
 import { cwl } from "./cwl.js";
+import { cwlBonus } from "./cwlbonus.js";
 import * as K from "./comunidade.js";
 
 const cfg = window.QG_CONFIG || {};
@@ -55,6 +56,7 @@ const ROUTES = [
   [/^#\/plano-guerra(?:\/(.+))?$/, G.planoGuerra],
   [/^#\/debrief\/(.+)$/, G.debrief],
   [/^#\/cwl$/, cwl],
+  [/^#\/cwl-bonus$/, cwlBonus],
   [/^#\/guias$/, K.guias],
   [/^#\/guias\/(.+)$/, K.guia],
   [/^#\/taverna$/, K.taverna],

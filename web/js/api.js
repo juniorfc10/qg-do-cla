@@ -265,6 +265,25 @@ const supabaseBackend = {
     return rest("war_plans?on_conflict=war_id", { method: "POST", prefer: "resolution=merge-duplicates",
       body: { war_id: id, ...plan, updated_at: new Date().toISOString(), updated_by: mem?.email } });
   },
+  async cwlSeason(clan, season) {
+    const ws = await rest(`wars?select=*&war_type=eq.cwl&cwl_season=eq.${q(season)}${clan ? `&clan_tag=eq.${q(clan)}` : ""}&order=cwl_round.asc`);
+    if (!ws?.length) return { wars: [], members: [], attacks: [] };
+    const ids = `(${ws.map((w) => `"${w.id.replace(/"/g, '\\"')}"`).join(",")})`;
+    const [members, attacks] = await Promise.all([
+      rest(`war_members?select=*&side=eq.clan&war_id=in.${q(ids)}`),
+      rest(`war_attacks?select=*&side=eq.clan&war_id=in.${q(ids)}`),
+    ]);
+    return { wars: ws, members, attacks };
+  },
+  async cwlSeasons(clan) {
+    const r = await rest(`wars?select=cwl_season&war_type=eq.cwl${clan ? `&clan_tag=eq.${q(clan)}` : ""}&order=cwl_season.desc&limit=400`);
+    return [...new Set((r || []).map((x) => x.cwl_season).filter(Boolean))];
+  },
+  async bonusPolicy(clan) { return (await rest(`bonus_policy?select=*&clan_tag=eq.${q(clan)}`))?.[0] || null; },
+  saveBonusPolicy(clan, policy) {
+    return rest("bonus_policy?on_conflict=clan_tag", { method: "POST", prefer: "resolution=merge-duplicates",
+      body: { clan_tag: clan, policy, updated_at: new Date().toISOString(), updated_by: mem?.email } });
+  },
   cwlGroups(clan) { return rest(`cwl_groups?select=*${clan ? `&clan_tag=eq.${q(clan)}` : ""}&order=season.desc&limit=12`); },
 
   // ---------- guias, taverna, feedback ----------

@@ -321,7 +321,7 @@ export function demoBackend() {
 
   // estado das ferramentas no modo demonstração
   const X = {
-    plans: new Map(), warPlans: new Map(), guides: [], feedback: [],
+    plans: new Map(), warPlans: new Map(), policies: new Map(), guides: [], feedback: [],
     chat: [["Lobo Guará", "Bora atacar cedo hoje, galera!"], ["Mestre Kiko", "Já usei os 2 ataques ✅"], ["DonaBete", "Alguém tem dica pra base do #3?"]]
       .map(([nome, body], i) => ({ id: i + 1, email: `m${i}@demo`, nome, body, created_at: new Date(Date.now() - (3 - i) * 36e5).toISOString() })),
     cwl() {
@@ -455,6 +455,15 @@ export function demoBackend() {
     savePlan: async (t, items) => { X.plans.set(t, { player_tag: t, items }); return delay(null); },
     warPlan: async (id) => delay(X.warPlans.get(id) || null),
     saveWarPlan: async (id, plan) => { X.warPlans.set(id, { war_id: id, ...plan }); return delay(null); },
+    cwlSeasons: async (clan) => delay([...new Set(D.wars.filter((w) => w.war_type === "cwl" && (!clan || w.clan_tag === clan)).map((w) => w.cwl_season))].sort().reverse()),
+    cwlSeason: async (clan, season) => {
+      const ws = D.wars.filter((w) => w.war_type === "cwl" && w.cwl_season === season && (!clan || w.clan_tag === clan)).sort((a, b) => a.cwl_round - b.cwl_round);
+      const ids = new Set(ws.map((w) => w.id));
+      return delay({ wars: ws, members: D.members.filter((m) => ids.has(m.war_id) && m.side === "clan"),
+        attacks: D.attacks.filter((a) => ids.has(a.war_id) && a.side === "clan").map((a, i) => ({ ...a, seen_at: new Date(new Date(ws.find((w) => w.id === a.war_id).start_time).getTime() + ((a.attack_order * 7919) % 20) * 36e5).toISOString() })) });
+    },
+    bonusPolicy: async (clan) => delay(X.policies.get(clan) || null),
+    saveBonusPolicy: async (clan, policy) => { X.policies.set(clan, { clan_tag: clan, policy }); return delay(null); },
     cwlGroups: async (clan) => delay(clan === D.clans[0].tag || !clan ? [X.cwl()] : []),
     villageHistory: async () => delay([]),
     guides: async () => delay(X.guides),
