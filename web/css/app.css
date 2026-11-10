@@ -1698,3 +1698,19 @@ th { font-family: var(--font-jogo); font-weight: 400; text-transform: uppercase;
 .dq-p.bom .dq-n { background: var(--menta-t); color: var(--menta-i); } .dq-p.ruim .dq-n { background: #f6d5cf; color: #8e2414; }
 .dq-at { display: grid; gap: 6px; padding: 8px 4px 12px; font-size: 13.5px; }
 .dq-p summary .grow { flex: 1; min-width: 0; }
+.hcel { display: inline-grid; justify-items: end; line-height: 1.15; font-weight: 800; }
+.hcel small { font-size: 11px; font-weight: 600; color: var(--tinta-3); white-space: nowrap; }
+.hcel.dest { color: #e0ac35; }
+
+/* Histórico: resumo de um período salvo */
+.qg-modal-box.hist-box { width: min(980px, 96vw); max-height: 90vh; overflow: auto; display: grid; gap: 14px; }
+.hist-wars { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }
+.hist-war { display: grid; gap: 3px; padding: 12px 14px; border-radius: 14px; background: var(--card-2); text-decoration: none; color: inherit; border-left: 5px solid #55657f; }
+.hist-war.win { border-left-color: #2f8a3f; } .hist-war.lose { border-left-color: #c8321f; } .hist-war.live { border-left-color: #d99400; }
+.hw-r { font-size: 12px; font-weight: 800; color: var(--tinta-3); }
+.hw-n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hw-s { font-family: var(--font-jogo, inherit); font-size: 24px; line-height: 1.1; } .hw-d { font-size: 12px; color: var(--tinta-2); }
+.hw-t { font-style: normal; font-weight: 800; font-size: 13px; }
+.hist-war.win .hw-t { color: #3fae52; } .hist-war.lose .hw-t { color: #e0533d; }
+:root[data-theme="vila"] .hist-war { background: rgb(8 16 30 / .45); border-top: 2px solid #0a1322; border-right: 2px solid #0a1322; border-bottom: 2px solid #0a1322; }
+:root[data-theme="vila"][data-theme] .qg-modal-box { background: linear-gradient(180deg, #1f3454, #18294a); border: 3px solid #060d1a; box-shadow: 0 6px 0 #060d1a, 0 30px 60px rgb(0 0 0 / .6); }

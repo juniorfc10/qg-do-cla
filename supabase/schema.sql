@@ -1326,3 +1326,30 @@ $$;
 do $$ begin
   if to_regprocedure('claim_my_village(text)') is not null then revoke execute on function claim_my_village(text) from authenticated; end if;
 end $$;
+
+-- ---------------------------------------------------------------------
+-- Histórico de pontuação: resultado guardado de cada temporada da Liga (periodo = '2026-11')
+-- e de cada mês de guerras normais (periodo = '2026-11'), com a política usada.
+-- ---------------------------------------------------------------------
+create table if not exists pontuacao_historico (
+  clan_tag    text not null,
+  modo        text not null check (modo in ('liga', 'normal')),
+  periodo     text not null,
+  politica    jsonb not null default '{}',
+  resultado   jsonb not null default '[]',   -- [{tag, nome, cv, pos, pontos, aprov, estrelas, triplas, ataques, guerras, perdidos, destaque}]
+  guerras     int,
+  salvo_em    timestamptz not null default now(),
+  salvo_por   text,
+  primary key (clan_tag, modo, periodo)
+);
+alter table pontuacao_historico enable row level security;
+drop policy if exists hist_ler on pontuacao_historico;
+create policy hist_ler on pontuacao_historico for select to authenticated using (is_member());
+drop policy if exists hist_gravar on pontuacao_historico;
+create policy hist_gravar on pontuacao_historico for insert to authenticated with check (can_lead());
+drop policy if exists hist_atualizar on pontuacao_historico;
+create policy hist_atualizar on pontuacao_historico for update to authenticated using (can_lead()) with check (can_lead());
+drop policy if exists hist_apagar on pontuacao_historico;
+create policy hist_apagar on pontuacao_historico for delete to authenticated using (can_lead());
+grant select, insert, update, delete on pontuacao_historico to authenticated;
+alter table pontuacao_historico add column if not exists detalhe jsonb not null default '{}';  -- {guerras: [...], resumo: {...}}

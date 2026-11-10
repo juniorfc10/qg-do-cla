@@ -470,6 +470,9 @@ export function demoBackend() {
       return delay({ wars: ws, members: D.members.filter((m) => ids.has(m.war_id) && m.side === "clan"),
         attacks: D.attacks.filter((a) => ids.has(a.war_id) && a.side === "clan").map((a, i) => ({ ...a, seen_at: new Date(new Date(ws.find((w) => w.id === a.war_id).start_time).getTime() + ((a.attack_order * 7919) % 20) * 36e5).toISOString() })) });
     },
+    historicoPontuacao: async (clan) => delay((X.hist ||= []).filter((h) => h.clan_tag === clan).sort((a, b) => b.periodo.localeCompare(a.periodo))),
+    salvarHistorico: async (row) => { X.hist ||= []; X.hist = X.hist.filter((h) => !(h.clan_tag === row.clan_tag && h.modo === row.modo && h.periodo === row.periodo)); X.hist.push({ ...row, salvo_em: new Date().toISOString() }); return delay(1); },
+    apagarHistorico: async (clan, modo, periodo) => { X.hist = (X.hist || []).filter((h) => !(h.clan_tag === clan && h.modo === modo && h.periodo === periodo)); return delay(1); },
     bonusPolicy: async (clan) => delay(X.policies.get(clan) || null),
     saveBonusPolicy: async (clan, policy) => { X.policies.set(clan, { clan_tag: clan, policy }); return delay(null); },
     cwlGroups: async (clan) => delay(clan === D.clans[0].tag || !clan ? [X.cwl()] : []),

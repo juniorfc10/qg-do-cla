@@ -293,7 +293,7 @@ const supabaseBackend = {
     for (let i = 0; i < ids.length; i += 40) {
       const lst = `(${ids.slice(i, i + 40).map((x) => `"${String(x).replace(/"/g, '\\"')}"`).join(",")})`;
       const [m, a] = await Promise.all([
-        rest(`war_members?select=war_id,tag,name,th_level&side=eq.clan&war_id=in.${q(lst)}`),
+        rest(`war_members?select=war_id,player_tag,name,th_level,map_position&side=eq.clan&war_id=in.${q(lst)}`),
         rest(`war_attacks?select=*&side=eq.clan&war_id=in.${q(lst)}`),
       ]);
       out.members.push(...(m || [])); out.attacks.push(...(a || []));
@@ -362,6 +362,12 @@ const supabaseBackend = {
     return rest("bonus_policy?on_conflict=clan_tag", { method: "POST", prefer: "resolution=merge-duplicates",
       body: { clan_tag: clan, policy, updated_at: new Date().toISOString(), updated_by: mem?.email } });
   },
+  historicoPontuacao(clan) { return rest(`pontuacao_historico?select=*&clan_tag=eq.${q(clan)}&order=periodo.desc,modo.asc&limit=60`); },
+  salvarHistorico(row) {
+    return rest("pontuacao_historico?on_conflict=clan_tag,modo,periodo", { method: "POST", prefer: "resolution=merge-duplicates",
+      body: { ...row, salvo_em: new Date().toISOString(), salvo_por: mem?.email } });
+  },
+  apagarHistorico(clan, modo, periodo) { return rest(`pontuacao_historico?clan_tag=eq.${q(clan)}&modo=eq.${q(modo)}&periodo=eq.${q(periodo)}`, { method: "DELETE" }); },
   cwlGroups(clan) { return rest(`cwl_groups?select=*${clan ? `&clan_tag=eq.${q(clan)}` : ""}&order=season.desc&limit=12`); },
 
   // ---------- guias, taverna, feedback ----------

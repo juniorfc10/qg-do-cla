@@ -974,7 +974,7 @@ async function destaquesAtaque(ws, rows, opts) {
   const { members, attacks } = await api.warAttacksMany(ids);
   const warOf = Object.fromEntries(ws.map((w) => [w.id, w]));
   const nomeOf = {};
-  for (const m of members) nomeOf[m.tag] = m.name;
+  for (const m of members) nomeOf[m.player_tag] = m.name;
   for (const r of rows) nomeOf[r.player_tag] ||= r.name;
   const atuais = new Set(rows.map((r) => r.player_tag));
   const ok = (a) => a.attacker_th && a.defender_th && (!opts.onlyCurrent || atuais.has(a.attacker_tag));
