@@ -216,7 +216,7 @@ export async function overview(view, { clan, clans, clanTag }) {
         <div class="card-h"><h3>Jogadores por CV</h3><span class="hint">membros atuais</span></div>
         <div id="thchart"></div>
       </div>
-      <div class="card">
+      <div class="card card-trofeu">
         <div class="card-h"><h3>Top 5 de ${esc(mes)}</h3><a class="hint" href="#/guerras">ranking completo →</a></div>
         <div class="list">
           ${top.length ? top.map((s, i) => `
