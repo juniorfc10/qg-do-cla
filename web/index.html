@@ -13,7 +13,7 @@
           && !matchMedia("(display-mode: standalone)").matches) location.replace("inicio.html");
     } catch (e) {}
   </script>
-  <script>try { if (localStorage.getItem("qg.tema.v") !== "2") { localStorage.setItem("qg.tema", "clash"); localStorage.setItem("qg.tema.v", "2"); } var t = localStorage.getItem("qg.tema") || "clash"; if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
+  <script>try { if (localStorage.getItem("qg.tema.v") !== "3") { if (localStorage.getItem("qg.tema") === "clash") localStorage.removeItem("qg.tema"); localStorage.setItem("qg.tema.v", "3"); } var t = localStorage.getItem("qg.tema"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="img/icons/apple-180.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
