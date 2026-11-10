@@ -365,7 +365,7 @@ function header(p, extra = "") {
         ${p.role ? `<span>${esc(ROLE_LABEL[p.role] || p.role)}</span>` : ""}${p.exp_level ? `<span>Nível ${n0(p.exp_level)}</span>` : ""}</div></div>
     ${extra}</div>`;
 }
-const gauge = (v, label, cls = "") => `<div class="gauge"><svg viewBox="0 0 36 36"><path class="g-bg" d="M18 2.5a15.5 15.5 0 1 1 0 31a15.5 15.5 0 1 1 0-31"/>
+const gauge = (v, label, cls = "") => `<div class="gauge"><svg viewBox="0 0 36 36"><defs><linearGradient id="qgGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" style="stop-color:var(--acento)"/><stop offset="1" style="stop-color:var(--rosa-f)"/></linearGradient></defs><path class="g-bg" d="M18 2.5a15.5 15.5 0 1 1 0 31a15.5 15.5 0 1 1 0-31"/>
   <path class="g-fg" stroke-dasharray="${clamp(v || 0).toFixed(1)}, 100" d="M18 2.5a15.5 15.5 0 1 1 0 31a15.5 15.5 0 1 1 0-31"/></svg>
   <div class="g-v num">${pct(v)}</div><div class="g-l ${cls}">${esc(label)}</div></div>`;
 

@@ -600,3 +600,89 @@ tr.me-row td { background: var(--acento-suave); }
 .msg-b { white-space: pre-wrap; word-break: break-word; }
 .chat-form { display: flex; gap: 8px; }
 .chat-form .input { flex: 1; }
+
+/* =====================================================================
+   Visual "de jogo" (inspirado no ClashOS) mantendo a paleta do QG:
+   títulos grossos em maiúsculas, cartões com borda do acento e brilho interno,
+   botões em degradê com relevo, títulos de seção com linha e navegação flutuante.
+   ===================================================================== */
+:root {
+  --font-jogo: "Lilita One", "Segoe UI Black", Impact, system-ui, sans-serif;
+  --borda-jogo: color-mix(in srgb, var(--acento) 26%, transparent);
+  --brilho: inset 0 1px 0 rgb(255 255 255 / .55);
+  --degrade: linear-gradient(135deg, var(--acento), var(--lilas-f) 55%, var(--rosa-f));
+}
+:root[data-theme="dark"] { --brilho: inset 0 1px 0 rgb(255 255 255 / .08); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --brilho: inset 0 1px 0 rgb(255 255 255 / .08); } }
+
+/* títulos */
+h1 {
+  font-family: var(--font-jogo); font-weight: 400; text-transform: uppercase; letter-spacing: .02em; line-height: 1.02;
+  background: var(--degrade); -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+h2 { font-family: var(--font-jogo); font-weight: 400; letter-spacing: .02em; }
+.card-h h3, .card > h3 {
+  font-family: var(--font-jogo); font-weight: 400; text-transform: uppercase; letter-spacing: .05em; font-size: 15px;
+  color: var(--acento); display: flex; align-items: center; gap: 10px;
+}
+.card-h:has(> h3:only-child) h3 { flex: 1; }
+.card-h:has(> h3:only-child) h3::after { content: ""; flex: 1; height: 1px; background: linear-gradient(90deg, var(--borda-jogo), transparent); }
+.sec-h h4 { font-family: var(--font-jogo); font-weight: 400; text-transform: uppercase; letter-spacing: .06em; color: var(--tinta-2); font-size: 12.5px; }
+.topbar .sub { font-weight: 500; }
+
+/* cartões */
+.card {
+  border: 1px solid var(--borda-jogo); border-radius: 20px;
+  box-shadow: var(--sombra), var(--brilho);
+  background-image: linear-gradient(160deg, color-mix(in srgb, var(--acento) 5%, transparent), transparent 45%);
+}
+a.card:hover, .card.tool:hover, .vlink:hover { border-color: color-mix(in srgb, var(--acento) 55%, transparent);
+  box-shadow: var(--sombra-alta), 0 0 0 3px color-mix(in srgb, var(--acento) 12%, transparent); }
+
+/* KPIs: número grosso e rótulo em maiúsculas */
+.kpi { border-radius: 16px; box-shadow: var(--brilho); border-color: color-mix(in srgb, var(--c-f) 28%, transparent); }
+.kpi .label { font-family: var(--font-jogo); font-weight: 400; text-transform: uppercase; letter-spacing: .06em; font-size: 11.5px; }
+.kpi .value { font-family: var(--font-jogo); font-weight: 400; letter-spacing: .01em; font-size: 32px; }
+.gauge .g-v, .remain b, .record .big { font-family: var(--font-jogo); font-weight: 400; letter-spacing: .01em; }
+.gauge .g-fg { stroke: url(#qgGrad); }
+
+/* botões */
+.btn { border-radius: 12px; font-weight: 700; box-shadow: var(--brilho); }
+.btn.primary {
+  background: var(--degrade); border-color: transparent; color: #fff; text-transform: uppercase; letter-spacing: .04em;
+  font-family: var(--font-jogo); font-weight: 400;
+  box-shadow: 0 6px 16px -6px color-mix(in srgb, var(--acento) 70%, transparent), inset 0 1px 0 rgb(255 255 255 / .35);
+}
+.btn.primary:hover { filter: brightness(1.06); opacity: 1; }
+.btn:not(.primary):not(.ghost):not(.danger) { border-color: var(--borda-jogo); color: var(--acento); }
+.btn.sm { border-radius: 10px; }
+
+/* chips, segmentos e pílulas */
+.chip.on, .seg button.on { box-shadow: 0 0 0 1px var(--borda-jogo), var(--brilho); }
+.seg button.on { background: var(--degrade); color: #fff; }
+.chip.on { background: var(--acento); border-color: var(--acento); color: #fff; }
+.th { font-family: var(--font-jogo); font-weight: 400; letter-spacing: .03em; }
+
+/* tabelas: cabeçalho no estilo jogo */
+th { font-family: var(--font-jogo); font-weight: 400; text-transform: uppercase; letter-spacing: .06em; }
+
+/* menu lateral e marca */
+.brand-mark { background: var(--degrade); color: #fff; font-family: var(--font-jogo); font-weight: 400; letter-spacing: .03em;
+  box-shadow: 0 8px 18px -8px color-mix(in srgb, var(--acento) 80%, transparent), inset 0 1px 0 rgb(255 255 255 / .35); }
+.nav-link.on { background: var(--degrade); color: #fff; box-shadow: 0 8px 18px -8px color-mix(in srgb, var(--acento) 80%, transparent), inset 0 1px 0 rgb(255 255 255 / .3); }
+
+/* ferramentas e guias */
+.tool b { font-family: var(--font-jogo); font-weight: 400; text-transform: uppercase; letter-spacing: .04em; font-size: 15.5px; color: var(--acento); }
+.tool-ico { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 14px; font-size: 22px;
+  background: color-mix(in srgb, var(--acento) 10%, var(--card)); border: 1px solid var(--borda-jogo); box-shadow: var(--brilho); }
+.guide h3 { font-family: var(--font-jogo); font-weight: 400; text-transform: uppercase; letter-spacing: .05em; color: var(--acento); display: flex; gap: 10px; align-items: center; }
+.guide h3::after { content: ""; flex: 1; height: 1px; background: linear-gradient(90deg, var(--borda-jogo), transparent); }
+.guide li::marker { color: var(--acento); }
+
+/* celular: navegação inferior flutuante, mais escura e com brilho */
+@media (max-width: 860px) {
+  .bottom-nav { border-radius: 28px; border-color: var(--borda-jogo);
+    box-shadow: 0 24px 48px -12px rgb(0 0 0 / .45), inset 0 1px 1px rgb(255 255 255 / .12); }
+  .bottom-nav .nav-link.on { background: var(--degrade); color: #fff; }
+  h1 { font-size: 30px; }
+}
