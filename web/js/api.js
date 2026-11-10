@@ -31,36 +31,97 @@ function saveSession(d) {
   shareSession();
 }
 
-// Uma renovação por vez: várias telas pedindo dados ao mesmo tempo não podem gastar o mesmo
-// refresh_token em paralelo (o Supabase invalida e a pessoa "cai" sem perceber).
-let renovando = null;
+// ---------------------------------------------------------------------------
+// Sessão que não cai: o acesso dura 1 h e é renovado sozinho com o refresh_token.
+// Cuidados: (1) uma renovação por vez, inclusive entre abas (navigator.locks); (2) sempre usar o
+// refresh_token mais novo (outra aba ou o app Android podem ter renovado antes) — usar um velho faz
+// o Supabase derrubar a sessão; (3) falha de rede ou do servidor NÃO desloga; (4) se a sessão
+// realmente acabar, entra de novo sozinho com o código pessoal guardado neste aparelho.
+// ---------------------------------------------------------------------------
+const CKEY = "qg.codigo";
+const codigo = {
+  get() { try { return localStorage.getItem(CKEY); } catch { return null; } },
+  set(v) { try { v ? localStorage.setItem(CKEY, v) : localStorage.removeItem(CKEY); } catch { /* */ } },
+};
+export class SemConexao extends Error {}
 function sessaoDoApp() {
   try { const j = JSON.parse(window.QGNative?.getSession?.() || "null"); return j?.access_token ? j : null; } catch { return null; }
 }
+const valida = (s) => s && s.expires_at - 60 >= Date.now() / 1000;
+/** Pega a sessão mais nova entre a memória, o armazenamento (outras abas) e o app Android. */
+function maisNova() {
+  const email = (mem?.email || "").toLowerCase();
+  const cands = [store.get(), sessaoDoApp()].filter((x) => x?.refresh_token && (x.email || "").toLowerCase() === email);
+  for (const c of cands) {
+    if (c.refresh_token !== mem.refresh_token && (c.expires_at || 0) >= (mem.expires_at || 0)) {
+      mem = { access_token: c.access_token, refresh_token: c.refresh_token, expires_at: c.expires_at, email: c.email || mem.email };
+      store.set(mem);
+    }
+  }
+}
+const travar = (fn) => (navigator.locks?.request ? navigator.locks.request("qg-renova-sessao", fn) : fn());
+let renovando = null;
+async function renovar() {
+  return travar(async () => {
+    if (!mem) return false;
+    maisNova();
+    if (valida(mem)) return true;
+    const tenta = (rt) => fetch(`${BASE}/auth/v1/token?grant_type=refresh_token`, {
+      method: "POST", headers: { apikey: ANON, "Content-Type": "application/json" }, body: JSON.stringify({ refresh_token: rt }),
+    });
+    let r;
+    try { r = await tenta(mem.refresh_token); }
+    catch { throw new SemConexao("Sem conexão com o servidor. Tentando de novo…"); }
+    if (r.ok) { saveSession(await r.json()); return true; }
+    if (r.status >= 500 || r.status === 429) throw new SemConexao("O servidor não respondeu. Tentando de novo…");
+    // recusado: talvez outra aba/o app tenham renovado nesse meio tempo
+    const antes = mem.refresh_token;
+    maisNova();
+    if (mem.refresh_token !== antes) {
+      if (valida(mem)) return true;
+      try { r = await tenta(mem.refresh_token); } catch { throw new SemConexao("Sem conexão com o servidor."); }
+      if (r.ok) { saveSession(await r.json()); return true; }
+    }
+    // a sessão acabou mesmo: entra de novo com o código guardado
+    const c = codigo.get();
+    if (c) {
+      try { await entrarCom({ codigo: c }); return true; }
+      catch (e) { if (e instanceof SemConexao) throw e; codigo.set(null); }
+    }
+    mem = null; store.set(null); shareSession();
+    return false;
+  });
+}
 async function token() {
   if (!mem) return null;
-  if (mem.expires_at - 60 >= Date.now() / 1000) return mem.access_token;
-  if (!renovando) {
-    renovando = (async () => {
-      // o app Android pode ter renovado em segundo plano: usa a sessão dele se for mais nova
-      const nat = sessaoDoApp();
-      const mesma = nat && (nat.email || "").toLowerCase() === (mem.email || "").toLowerCase();
-      if (mesma && nat.refresh_token !== mem.refresh_token && nat.expires_at - 60 > Date.now() / 1000) {
-        mem = { access_token: nat.access_token, refresh_token: nat.refresh_token, expires_at: nat.expires_at, email: nat.email || mem.email };
-        store.set(mem); return true;
-      }
-      const tenta = async (rt) => fetch(`${BASE}/auth/v1/token?grant_type=refresh_token`, {
-        method: "POST", headers: { apikey: ANON, "Content-Type": "application/json" }, body: JSON.stringify({ refresh_token: rt }),
-      });
-      let r = await tenta(mem.refresh_token);
-      if (!r.ok && mesma && nat.refresh_token !== mem.refresh_token) r = await tenta(nat.refresh_token);
-      if (!r.ok) { mem = null; store.set(null); shareSession(); return false; }
-      saveSession(await r.json());
-      return true;
-    })().finally(() => { setTimeout(() => { renovando = null; }, 0); });
-  }
+  if (valida(mem)) return mem.access_token;
+  if (!renovando) renovando = renovar().finally(() => { setTimeout(() => { renovando = null; }, 0); });
   const ok = await renovando;
   return ok && mem ? mem.access_token : null;
+}
+async function entrarCom(body) {
+  let r;
+  try {
+    r = await fetch(`${BASE}/functions/v1/entrar`, {
+      method: "POST", headers: { apikey: ANON, Authorization: `Bearer ${ANON}`, "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  } catch { throw new SemConexao("Sem conexão com o servidor."); }
+  if (r.status >= 500) throw new SemConexao("O servidor não respondeu.");
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.ok) throw new Error(j.erro || (r.status === 404 ? "Link ou código inválido" : `Erro ${r.status}`));
+  saveSession(j.session);
+  if (body.codigo) codigo.set(String(body.codigo).toUpperCase().replace(/[^A-Z0-9]/g, ""));
+}
+// mantém a sessão renovada: ao voltar para o app e a cada 10 min com a tela aberta
+if (BASE && ANON && !DEMO) {
+  const manter = () => { if (mem && !document.hidden && mem.expires_at - 600 < Date.now() / 1000) token().catch(() => {}); };
+  document.addEventListener("visibilitychange", manter);
+  window.addEventListener("focus", manter);
+  window.addEventListener("online", manter);
+  setInterval(manter, 10 * 60 * 1000);
+  // outra aba renovou: usa a sessão dela
+  window.addEventListener("storage", (e) => { if (e.key === SKEY && e.newValue && mem) maisNova(); });
 }
 
 export class SessaoExpirada extends Error {}
@@ -70,6 +131,7 @@ async function rest(path, { method = "GET", body, prefer, anon = false } = {}) {
   const t = anon ? null : await token();
   // a sessão caiu no meio: não mostra dados vazios como se estivesse tudo certo
   if (!anon && tinha && !t) { setTimeout(() => location.reload(), 1500); throw new SessaoExpirada("Sua sessão expirou. Entrando de novo…"); }
+  // (falha de rede na renovação vira SemConexao e sobe como erro comum, sem deslogar)
   const headers = { apikey: ANON, Authorization: `Bearer ${t || ANON}`, "Content-Type": "application/json" };
   if (prefer) headers.Prefer = prefer;
   const r = await fetch(`${BASE}/rest/v1/${path}`, { method, headers, body: body ? JSON.stringify(body) : undefined });
@@ -143,7 +205,7 @@ const supabaseBackend = {
   async logout() {
     const t = await token().catch(() => null);
     if (t) fetch(`${BASE}/auth/v1/logout`, { method: "POST", headers: { apikey: ANON, Authorization: `Bearer ${t}` } }).catch(() => {});
-    mem = null; store.set(null); shareSession();
+    mem = null; store.set(null); shareSession(); codigo.set(null);
   },
   async me() {
     const [member, admin, rows] = await Promise.all([
@@ -164,14 +226,14 @@ const supabaseBackend = {
   },
   async linkLogin(codigo) { return this._entrar({ codigo }); },
   async guestLogin() { return this._entrar({ livre: true }); },
-  async _entrar(body) {
-    const r = await fetch(`${BASE}/functions/v1/entrar`, {
-      method: "POST", headers: { apikey: ANON, Authorization: `Bearer ${ANON}`, "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    });
-    const j = await r.json().catch(() => ({}));
-    if (!r.ok || !j.ok) throw new Error(j.erro || (r.status === 404 ? "Link ou código inválido" : `Erro ${r.status}`));
-    saveSession(j.session);
+  async _entrar(body) { return entrarCom(body); },
+  /** Sem sessão neste aparelho, mas com código guardado: entra sozinho. */
+  async lembrar() { const c = codigo.get(); if (!c) return false; await entrarCom({ codigo: c }); return true; },
+  /** Guarda o código pessoal neste aparelho para nunca precisar entrar de novo. */
+  async guardarCodigo() {
+    if (codigo.get() || /^m-/.test(mem?.email || "")) return;
+    const c = await rest("rpc/my_access_code", { method: "POST", body: { p_novo: false } }).catch(() => null);
+    if (c) codigo.set(c);
   },
   async linkTag({ tag, token: tk }) {
     const t = await token();

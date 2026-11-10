@@ -122,6 +122,16 @@ function shell() {
   </div>`;
 }
 
+// Sem conexão: mantém a sessão e oferece tentar de novo (tenta sozinho quando a internet volta)
+function semConexao(msg) {
+  root.innerHTML = `<div class="login"><div class="box" style="max-width:440px"><div class="card stack" style="text-align:center">
+    <h2 style="margin:0">Sem conexão</h2><div class="muted">${esc(msg || "Não consegui falar com o servidor.")} Você continua conectado ao QG.</div>
+    <button class="btn primary" id="tentar">Tentar de novo</button></div></div></div>`;
+  const de_novo = () => { me = null; route(); };
+  root.querySelector("#tentar").addEventListener("click", de_novo);
+  window.addEventListener("online", de_novo, { once: true });
+}
+
 // Lembrete de atualizar a exportação da vila (Ajustes → Lembrete)
 let vexAt = undefined;
 function villageBanner() {
@@ -186,6 +196,9 @@ async function route() {
 
   // Acesso aberto: quem abre o site entra direto como visitante (cada aparelho tem a sua sessão)
   if (!api.isDemo && !api.session()) {
+    // tem o código pessoal guardado neste aparelho: entra sozinho, sem pedir login
+    try { if (await api.lembrar?.()) { me = null; return route(); } }
+    catch (e) { if (/conex|servidor/i.test(e.message)) return semConexao(e.message); }
     // quem tinha conta (admin/usuário e senha/e-mail) e a sessão caiu volta para a tela de entrada
     let tipo = null; try { tipo = localStorage.getItem("qg.tipo"); } catch { /* */ }
     if (tipo === "conta") return V.login(root, APP, "Sua sessão expirou. Entre de novo.");
@@ -203,9 +216,12 @@ async function route() {
       if (clans.length < 2) clanSel = clans[0]?.tag || "all";
       else if (clanSel !== "all" && !clans.some((c) => c.tag === clanSel)) clanSel = clans[0].tag; // padrão: principal
     } catch (e) {
+      // sem internet ou servidor fora do ar: NÃO desloga, só pede para tentar de novo
+      if (api.session() && !/JWT|401|expir|sess/i.test(e.message)) return semConexao(e.message);
       await api.logout();
       return V.login(root, APP, "Sua sessão expirou. Entre de novo.");
     }
+    if (me.member) api.guardarCodigo?.().catch(() => {});
     if (!me.member) {
       // entrou pelo site: precisa escolher a vila e confirmar com o token do jogo
       if (me.registered) return V.identify(root, () => { me = null; route(); });
