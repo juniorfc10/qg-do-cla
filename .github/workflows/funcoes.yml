@@ -36,10 +36,10 @@ jobs:
         env:
           COC_EMAIL: ${{ secrets.COC_EMAIL }}
           COC_PASSWORD: ${{ secrets.COC_PASSWORD }}
-        run: supabase secrets set --project-ref "${{ steps.p.outputs.ref }}" COC_EMAIL="$COC_EMAIL" COC_PASSWORD="$COC_PASSWORD"
+        run: supabase secrets set --yes --project-ref "${{ steps.p.outputs.ref }}" COC_EMAIL="$COC_EMAIL" COC_PASSWORD="$COC_PASSWORD"
       - name: Publicar funções
         if: steps.t.outputs.ok == '1'
         run: |
-          supabase functions deploy cadastro --project-ref "${{ steps.p.outputs.ref }}" --no-verify-jwt --use-api
-          supabase functions deploy entrar --project-ref "${{ steps.p.outputs.ref }}" --no-verify-jwt --use-api
+          supabase functions deploy cadastro --project-ref "${{ steps.p.outputs.ref }}" --no-verify-jwt --use-api --yes
+          supabase functions deploy entrar --project-ref "${{ steps.p.outputs.ref }}" --no-verify-jwt --use-api --yes
           echo "::notice title=Funções::cadastro e entrar publicadas"
