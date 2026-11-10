@@ -1401,3 +1401,252 @@ th { font-family: var(--font-jogo); font-weight: 400; text-transform: uppercase;
 :root[data-theme="vila"] .lay-th, :root[data-theme="vila"] .lay-tipo { border: 2px solid #060d1a; box-shadow: 0 2px 0 #060d1a; text-shadow: 0 1px 0 #060d1a; }
 :root[data-theme="vila"] .lay-titulo { font-family: var(--font-jogo); font-weight: 400; font-size: 18px; color: #fff; text-shadow: 0 2px 0 #060d1a; }
 :root[data-theme="vila"] .btn.on { background: var(--degrade); color: #1a1203; border-color: #7a5410; }
+
+/* =====================================================================
+   Painel (Visão geral) — banner com arte, guerras VS, medalhões, atalhos,
+   coluna lateral (Minha vila, eventos, Taverna) e faixa de números no rodapé.
+   ===================================================================== */
+.side-nav { display: contents; }
+.dash { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 20px; align-items: start; }
+.dash-main { display: grid; gap: 20px; min-width: 0; }
+.dash-side { display: grid; gap: 16px; position: sticky; top: 16px; }
+.dash-strip { grid-column: 1 / -1; }
+@media (max-width: 1180px) { .dash { grid-template-columns: 1fr; } .dash-side { position: static; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); align-items: start; } }
+
+/* banner */
+.dash-hero { position: relative; overflow: hidden; border-radius: 22px; min-height: 300px; display: flex; isolation: isolate;
+  background: #0e1a2e; color: #fff; }
+.dh-art { position: absolute; inset: 0; z-index: -1;
+  background: linear-gradient(90deg, rgb(8 14 28 / .92) 0%, rgb(8 14 28 / .72) 42%, rgb(8 14 28 / .05) 80%), url(../img/vila-fundo.webp) 70% 40% / cover no-repeat; }
+.dh-body { flex: 1; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 22px; align-items: center; padding: 34px 38px; }
+.dh-badges { display: grid; gap: 8px; }
+.dh-badge { width: 120px; height: 120px; object-fit: contain; filter: drop-shadow(0 10px 12px rgb(0 0 0 / .6)); }
+.dh-badges .dh-badge:nth-child(n+2) { width: 74px; height: 74px; justify-self: center; }
+.dh-badge.badge-ph { display: grid; place-items: center; border-radius: 50%; font: 400 48px var(--font-jogo, inherit); }
+.dh-title { margin: 6px 0 10px; font-family: var(--font-jogo, inherit); font-weight: 400; font-size: clamp(38px, 5.2vw, 72px); line-height: .95; letter-spacing: .01em;
+  color: #fff; -webkit-text-fill-color: #fff; background: none; text-transform: none; overflow-wrap: anywhere; }
+.dh-title span { font-size: .55em; color: #f2b822; -webkit-text-fill-color: #f2b822; }
+.dh-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.dh-chips span { font-size: 13px; font-weight: 800; padding: 5px 12px; border-radius: 999px; background: rgb(255 255 255 / .12); border: 1px solid rgb(255 255 255 / .2); }
+.dh-cta { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+.dh-cta .btn { font-size: 16px; padding: 12px 22px; }
+.dh-live { display: inline-flex; align-items: center; gap: 8px; font-weight: 800; font-size: 13px; color: #ffd95a; text-decoration: none; }
+.dh-live i { width: 10px; height: 10px; border-radius: 50%; background: #ff5a4a; box-shadow: 0 0 0 0 rgb(255 90 74 / .7); animation: dh-pulso 1.6s infinite; }
+@keyframes dh-pulso { to { box-shadow: 0 0 0 12px rgb(255 90 74 / 0); } }
+.dh-record { align-self: end; display: grid; justify-items: center; text-align: center; gap: 2px; padding: 16px 22px 18px; border-radius: 18px;
+  background: rgb(8 14 28 / .72); border: 2px solid rgb(242 184 34 / .55); min-width: 170px; }
+.dh-record img { width: 64px; height: 64px; object-fit: contain; margin-top: -48px; filter: drop-shadow(0 6px 6px rgb(0 0 0 / .6)); }
+.dh-record b { font-family: var(--font-jogo, inherit); font-weight: 400; font-size: 46px; line-height: 1; color: #ffd95a; }
+.dh-record span { font-weight: 800; font-size: 13px; } .dh-record small { color: #c3cde0; font-size: 12px; }
+@media (max-width: 760px) {
+  .dash-hero { min-height: 0; border-radius: 16px; }
+  .dh-art { background: linear-gradient(180deg, rgb(8 14 28 / .35), rgb(8 14 28 / .92) 62%), url(../img/vila-fundo.webp) 70% 30% / cover no-repeat; }
+  .dh-body { grid-template-columns: auto minmax(0, 1fr); padding: 22px 18px; gap: 14px; }
+  .dh-badge { width: 76px; height: 76px; } .dh-badges .dh-badge:nth-child(n+2) { width: 48px; height: 48px; }
+  .dh-badges { align-self: start; }
+  .dh-record { grid-column: 1 / -1; grid-template-columns: auto auto 1fr; justify-items: start; align-items: center; text-align: left; gap: 0 12px; padding: 10px 14px; }
+  .dh-record img { margin: 0; width: 42px; height: 42px; grid-row: span 2; } .dh-record b { font-size: 32px; grid-row: span 2; }
+  .dh-record small { grid-column: 3; }
+  .dh-cta .btn { flex: 1; font-size: 14px; padding: 10px 14px; text-align: center; }
+}
+
+/* seções e títulos de seção */
+.dash-sec { display: grid; gap: 12px; }
+.ds-h { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.ds-h h2 { margin: 0; font-size: 24px; }
+.ds-h .hint { font-size: 13px; color: var(--tinta-3); }
+
+/* guerras VS */
+.vs-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+.vs-card { display: grid; gap: 10px; padding: 14px 16px 12px; border-radius: 18px; text-decoration: none; color: var(--tinta);
+  background: var(--card); border: 1px solid var(--borda); }
+.vs-top { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; font-weight: 800; color: var(--tinta-3); }
+.vs-mid { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 6px; }
+.vs-side { display: grid; justify-items: center; gap: 6px; min-width: 0; text-align: center; }
+.vs-side b { font-size: 13px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vs-badge { width: 54px; height: 54px; object-fit: contain; }
+.vs-badge.badge-ph { display: grid; place-items: center; border-radius: 50%; font-size: 22px; }
+.vs-score { display: flex; align-items: center; gap: 8px; font-family: var(--font-jogo, inherit); font-size: 34px; line-height: 1; }
+.vs-score i { font-style: normal; font-size: 15px; color: var(--tinta-3); }
+.vs-foot { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 12.5px; color: var(--tinta-2); font-weight: 700; }
+.vs-word { font-style: normal; font-family: var(--font-jogo, inherit); font-size: 17px; letter-spacing: .03em; text-transform: uppercase; padding: 3px 12px; border-radius: 8px; color: #fff; background: #55657f; }
+.vs-card.win .vs-word { background: #2f8a3f; } .vs-card.lose .vs-word { background: #c8321f; } .vs-card.live .vs-word { background: #d99400; color: #1a1203; }
+
+/* medalhões de indicadores */
+.medals { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.medal-card { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: 18px; background: var(--card); border: 1px solid var(--borda); min-width: 0; }
+.medal-card img { width: 52px; height: 52px; object-fit: contain; flex: none; filter: drop-shadow(0 4px 3px rgb(0 0 0 / .45)); }
+.medal-card div { display: grid; min-width: 0; }
+.medal-card span { font-size: 12.5px; font-weight: 800; color: var(--tinta-2); }
+.medal-card b { font-family: var(--font-jogo, inherit); font-weight: 400; font-size: 32px; line-height: 1.05; }
+.medal-card small { font-size: 12px; color: var(--tinta-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 1100px) { .medals { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 420px) { .medal-card img { width: 40px; height: 40px; } .medal-card b { font-size: 26px; } }
+
+/* atalhos ilustrados */
+.shortcuts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.sc-tile { position: relative; display: grid; gap: 2px; padding: 46px 16px 16px; margin-top: 30px; border-radius: 18px; text-decoration: none; color: #fff; min-width: 0; }
+.sc-tile img { position: absolute; top: -34px; left: 14px; width: 76px; height: 76px; object-fit: contain; filter: drop-shadow(0 6px 5px rgb(0 0 0 / .55)); transition: transform .18s; }
+.sc-tile:hover img { transform: translateY(-5px) rotate(-4deg); }
+.sc-tile b { font-family: var(--font-jogo, inherit); font-weight: 400; font-size: 21px; line-height: 1.1; }
+.sc-tile span { font-size: 13px; font-weight: 700; opacity: .9; }
+.a-roxo { background: linear-gradient(180deg, #8c6ff0, #5a3fc0); } .a-verde { background: linear-gradient(180deg, #5fc46a, #2f8a3f); }
+.a-ouro { background: linear-gradient(180deg, #ffd95a, #d99400); color: #2a1a03; } .a-azul { background: linear-gradient(180deg, #5aa8f0, #2c6dc4); }
+@media (max-width: 1100px) { .shortcuts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* coluna lateral */
+.side-card { display: grid; gap: 12px; padding: 16px; border-radius: 18px; background: var(--card); border: 1px solid var(--borda); min-width: 0; }
+.side-card h3 { margin: 0; font-family: var(--font-jogo, inherit); font-weight: 400; font-size: 20px; letter-spacing: .02em; }
+.side-card p { margin: 0; font-size: 13.5px; }
+.sc-h { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; } .sc-h .hint { font-size: 12.5px; color: var(--tinta-3); }
+.mv-head { display: flex; align-items: center; gap: 12px; text-decoration: none; color: inherit; }
+.mv-head > div { display: grid; min-width: 0; } .mv-head .muted { font-size: 12.5px; }
+.mv-name { font-family: var(--font-jogo, inherit); font-weight: 400; font-size: 22px; line-height: 1.1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mv-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.mv-stats > div { display: grid; justify-items: center; gap: 1px; padding: 8px 4px; border-radius: 12px; background: var(--card-2); }
+.mv-stats img { width: 28px; height: 28px; object-fit: contain; }
+.mv-stats b { font-family: var(--font-jogo, inherit); font-weight: 400; font-size: 18px; }
+.mv-stats span { font-size: 11px; color: var(--tinta-3); font-weight: 700; }
+.mv-heroes { display: grid; gap: 8px; }
+.mv-hero { display: flex; align-items: center; gap: 10px; }
+.mv-hero .grow { display: grid; gap: 4px; min-width: 0; }
+.mv-h-t { display: flex; justify-content: space-between; gap: 6px; font-size: 12.5px; font-weight: 700; }
+.mv-h-t span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .mv-h-t small { color: var(--tinta-3); font-weight: 600; }
+.mv-hero .bar { height: 8px; }
+.ev-list { display: grid; gap: 8px; }
+.ev { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 12px; background: var(--card-2); text-decoration: none; color: inherit; }
+.ev img { width: 38px; height: 38px; object-fit: contain; flex: none; }
+.ev .grow { display: grid; gap: 2px; min-width: 0; } .ev b { font-size: 14px; } .ev span { font-size: 12.5px; color: var(--tinta-3); }
+.ev em { font-style: normal; font-weight: 800; color: var(--tinta); } .ev .bar { height: 6px; margin-top: 3px; }
+.ev-tag { font: 400 12px var(--font-jogo, inherit); text-transform: uppercase; padding: 3px 8px; border-radius: 6px; background: #c8321f; color: #fff; }
+.ch-list { display: grid; gap: 10px; max-height: 300px; overflow: auto; }
+.ch-msg { display: flex; gap: 9px; }
+.ch-av { width: 30px; height: 30px; flex: none; border-radius: 50%; display: grid; place-items: center; font-weight: 800; font-size: 13px; background: var(--ceu-t); color: var(--ceu-i); }
+.ch-msg.me .ch-av { background: var(--sol-t); color: var(--sol-i); }
+.ch-msg .grow { min-width: 0; } .ch-h { display: flex; gap: 6px; align-items: baseline; } .ch-h b { font-size: 13px; } .ch-h small { font-size: 11px; color: var(--tinta-3); }
+.ch-msg p { font-size: 13.5px; overflow-wrap: anywhere; }
+.ch-form { display: flex; gap: 8px; } .ch-form .input { flex: 1; min-width: 0; }
+
+/* faixa de números do clã */
+.dash-strip { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0; border-radius: 18px; overflow: hidden; background: var(--card); border: 1px solid var(--borda); }
+.dash-strip:empty { display: none; }
+.dash-strip > div { display: grid; gap: 2px; padding: 14px 18px; border-left: 1px solid var(--borda); min-width: 0; }
+.dash-strip > div:first-child { border-left: 0; }
+.dash-strip small { font-size: 12px; font-weight: 700; color: var(--tinta-3); }
+.dash-strip b { font-family: var(--font-jogo, inherit); font-weight: 400; font-size: 22px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 900px) { .dash-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); } .dash-strip > div { border-left: 0; border-top: 1px solid var(--borda); } .dash-strip > div:nth-child(-n+2) { border-top: 0; } .dash-strip > div:last-child { grid-column: 1 / -1; } }
+
+/* =====================================================================
+   Tema Vila — nova estrutura: menu lateral com nomes e ícones ilustrados,
+   conteúdo solto sobre o cenário (sem a moldura única) e painéis do jogo.
+   ===================================================================== */
+:root[data-theme="vila"] body::before { background: linear-gradient(180deg, rgb(8 14 28 / .78), rgb(8 14 28 / .9)), url(../img/vila-fundo.webp) center / cover no-repeat fixed, #0e1a2e; }
+@media (min-width: 861px) {
+  :root[data-theme="vila"] .app { display: grid; grid-template-columns: 250px minmax(0, 1fr); }
+  :root[data-theme="vila"] .main, :root[data-theme="vila"][data-theme] .main { width: auto; max-width: 1640px; margin: 0 auto; padding: 18px 30px 60px; background: none; border: 0; border-radius: 0; box-shadow: none; }
+  :root[data-theme="vila"] .main::after { display: none; }
+  :root[data-theme="vila"] .bottom-nav { display: none; }
+  :root[data-theme="vila"] .side { display: flex; align-items: stretch; gap: 4px; padding: 18px 14px; width: 250px;
+    background: linear-gradient(180deg, #13223a, #0b1526); border-right: 3px solid #060d1a; box-shadow: inset -2px 0 0 rgb(242 184 34 / .35), 8px 0 24px -12px rgb(0 0 0 / .7); }
+  :root[data-theme="vila"] .side .brand { display: flex; align-items: center; justify-content: flex-start; gap: 10px; margin: 0 4px 18px; text-decoration: none; }
+  :root[data-theme="vila"] .side .brand-mark { width: 48px; height: 48px; flex: none; background: var(--degrade); color: #1a1203; border: 2px solid #7a5410; font: 400 18px var(--font-jogo); border-radius: 14px; }
+  :root[data-theme="vila"] .side .brand b { display: grid; font: 400 21px/1.05 var(--font-jogo); color: #ffd95a; text-shadow: 0 2px 0 #060d1a; min-width: 0; }
+  :root[data-theme="vila"] .side .brand small { font: 700 12px var(--font); color: #93a3bf; text-shadow: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  :root[data-theme="vila"] .side .nav-link { width: auto; height: 48px; border-radius: 12px; display: flex; align-items: center; gap: 12px; padding: 0 12px 0 8px;
+    color: #c3cde0; font: 400 16px var(--font-jogo); letter-spacing: .02em; border: 2px solid transparent; }
+  :root[data-theme="vila"] .side .nav-link span { display: block; }
+  :root[data-theme="vila"] .side .nav-link svg { display: none; }
+  :root[data-theme="vila"] .side .nav-link::before { content: ""; width: 34px; height: 34px; flex: none; background: var(--ico) center / contain no-repeat; filter: drop-shadow(0 3px 2px rgb(0 0 0 / .55)); transition: transform .15s; }
+  :root[data-theme="vila"] .side .nav-link::after { display: none; }
+  :root[data-theme="vila"] .side .nav-link:hover { background: rgb(255 255 255 / .06); color: #fff; box-shadow: none; }
+  :root[data-theme="vila"] .side .nav-link:hover::before { transform: scale(1.12) rotate(-6deg); }
+  :root[data-theme="vila"] .side .nav-link.on { background: linear-gradient(180deg, #2f4d7e, #243d66); color: #ffd95a; border-color: #060d1a;
+    box-shadow: 0 3px 0 #060d1a, inset 0 2px 0 rgb(190 220 255 / .3), inset 4px 0 0 #f2b822; text-shadow: 0 2px 0 #060d1a; }
+  :root[data-theme="vila"] .side-foot { display: flex; justify-content: flex-start; gap: 6px; padding: 12px 4px 0; border-top: 2px solid rgb(255 255 255 / .08); }
+  :root[data-theme="vila"] .side-foot .icon-btn { width: 42px; height: 42px; border-radius: 12px; color: #c3cde0; background: rgb(255 255 255 / .06); }
+  :root[data-theme="vila"] .side-foot .icon-btn:hover { color: #ffd95a; }
+  :root[data-theme="vila"] .headbar { background: rgb(11 21 38 / .85); }
+}
+@media (max-width: 860px) {
+  :root[data-theme="vila"] .main, :root[data-theme="vila"][data-theme] .main { margin: 0; padding: 10px 10px 120px; background: none; border: 0; border-radius: 0; box-shadow: none; }
+  :root[data-theme="vila"] .main::after { display: none; }
+}
+
+/* painéis do jogo no novo painel */
+:root[data-theme="vila"] .dash-hero { border: 3px solid #060d1a; box-shadow: 0 0 0 3px #e0ac35, 0 0 0 6px #7a5410, 0 20px 40px -12px rgb(0 0 0 / .8); margin: 6px; }
+:root[data-theme="vila"] .dash-hero::after { content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: url(../img/vila/canto-tl.webp) left top / 70px no-repeat, url(../img/vila/canto-tr.webp) right top / 70px no-repeat,
+    url(../img/vila/canto-bl.webp) left bottom / 70px no-repeat, url(../img/vila/canto-br.webp) right bottom / 70px no-repeat; }
+:root[data-theme="vila"] .dh-title { -webkit-text-stroke: 2px #060d1a; paint-order: stroke fill;
+  text-shadow: 0 2px 0 #060d1a, 0 4px 0 #060d1a, 0 6px 0 #060d1a, 0 14px 18px rgb(0 0 0 / .6); }
+:root[data-theme="vila"] .dh-record b { -webkit-text-stroke: 1.5px #060d1a; paint-order: stroke fill; text-shadow: 0 3px 0 #060d1a; }
+:root[data-theme="vila"] .ds-h h2 { color: #fff; text-shadow: 0 3px 0 #060d1a; -webkit-text-stroke: 1px #060d1a; paint-order: stroke fill; }
+:root[data-theme="vila"] :is(.vs-card, .medal-card, .side-card, .dash-strip) { background: linear-gradient(180deg, #1f3454, #18294a); border: 3px solid #060d1a;
+  box-shadow: 0 5px 0 #060d1a, 0 14px 20px -10px rgb(0 0 0 / .7), inset 0 2px 0 rgb(160 200 255 / .25), inset 0 -3px 0 rgb(0 0 0 / .3); }
+:root[data-theme="vila"] .vs-card { transition: transform .16s; }
+:root[data-theme="vila"] .vs-card:hover { transform: translateY(-4px); }
+:root[data-theme="vila"] .vs-card.win { background: linear-gradient(180deg, #24503f, #1a3d31); }
+:root[data-theme="vila"] .vs-card.lose { background: linear-gradient(180deg, #5a2a35, #42202a); }
+:root[data-theme="vila"] .vs-card.live { background: linear-gradient(180deg, #4a4420, #36321a); }
+:root[data-theme="vila"] .vs-score { color: #fff; -webkit-text-stroke: 1.2px #060d1a; paint-order: stroke fill; text-shadow: 0 3px 0 #060d1a; }
+:root[data-theme="vila"] .vs-word { border: 2px solid #060d1a; box-shadow: 0 2px 0 #060d1a, inset 0 2px 0 rgb(255 255 255 / .3); text-shadow: 0 1px 0 #060d1a; }
+:root[data-theme="vila"] .vs-card.live .vs-word { text-shadow: none; }
+:root[data-theme="vila"] .medal-card b { color: #ffe9a8; text-shadow: 0 2px 0 #060d1a; }
+:root[data-theme="vila"] .side-card h3 { color: #ffd95a; text-shadow: 0 2px 0 #060d1a; }
+:root[data-theme="vila"] .sc-tile { border: 3px solid #060d1a; box-shadow: 0 5px 0 #060d1a, 0 14px 20px -10px rgb(0 0 0 / .7), inset 0 2px 0 rgb(255 255 255 / .35), inset 0 -3px 0 rgb(0 0 0 / .25); transition: transform .16s; }
+:root[data-theme="vila"] .sc-tile:hover { transform: translateY(-4px); }
+:root[data-theme="vila"] .sc-tile b { text-shadow: 0 2px 0 rgb(0 0 0 / .55); -webkit-text-stroke: .8px rgb(0 0 0 / .5); paint-order: stroke fill; }
+:root[data-theme="vila"] .a-ouro b { text-shadow: 0 1px 0 rgb(255 255 255 / .5); -webkit-text-stroke: 0; }
+:root[data-theme="vila"] :is(.mv-stats > div, .ev) { background: rgb(8 16 30 / .45); border: 2px solid #0a1322; }
+:root[data-theme="vila"] .ev.live { border-color: #a8851f; background: linear-gradient(180deg, #4a4420, #3a3518); }
+:root[data-theme="vila"] .ev-tag { border: 2px solid #060d1a; box-shadow: 0 2px 0 #060d1a; }
+:root[data-theme="vila"] .mv-name { color: #fff; text-shadow: 0 2px 0 #060d1a; }
+:root[data-theme="vila"] .ch-av { background: linear-gradient(180deg, #5aa8f0, #2c6dc4); color: #fff; border: 2px solid #060d1a; }
+:root[data-theme="vila"] .ch-msg.me .ch-av { background: var(--degrade); color: #1a1203; }
+:root[data-theme="vila"] .dash-strip > div { border-color: rgb(255 255 255 / .1); }
+:root[data-theme="vila"] .dash-strip b { color: #ffd95a; text-shadow: 0 2px 0 #060d1a; }
+:root[data-theme="vila"] .dash .card-trofeu::before { top: -30px; }
+@media (prefers-reduced-motion: reduce) { .dh-live i { animation: none; } .sc-tile img, .vs-card { transition: none; } }
+:root[data-theme="vila"][data-theme] body { background: #0e1a2e; }
+:root[data-theme="vila"] h1.dh-title { font-size: clamp(40px, 5vw, 76px); text-transform: none; color: #fff; -webkit-text-fill-color: #fff; letter-spacing: .01em; margin: 6px 0 12px; }
+:root[data-theme="vila"] h1.dh-title span { color: #f2b822; -webkit-text-fill-color: #f2b822; }
+.medal-card small { white-space: normal; }
+.vs-word { white-space: nowrap; font-size: 15px; padding: 3px 9px; }
+.vs-score { font-size: 30px; }
+.vs-badge { max-width: 100%; } .vs-side { overflow: hidden; }
+@media (max-width: 760px) {
+  :root[data-theme="vila"] .dash-hero::after { background-size: 40px, 40px, 40px, 40px; }
+  :root[data-theme="vila"] .dh-body { padding: 26px 20px 20px; }
+}
+@media (max-width: 860px) {
+  :root[data-theme="vila"] .bottom-nav { grid-auto-columns: minmax(0, 1fr); width: calc(100% - 16px); }
+  :root[data-theme="vila"] .bottom-nav .nav-link { min-width: 0; }
+  :root[data-theme="vila"] .bottom-nav .nav-link::before { width: 30px; height: 30px; }
+}
+
+/* Perfil do jogador como no jogo: nível de XP, liga ranqueada, troféus e estatísticas */
+.perfil-jogo { display: grid; grid-template-columns: minmax(250px, 320px) minmax(0, 1fr); gap: 14px 18px; padding: 18px; border-radius: 22px; background: var(--card); border: 1px solid var(--borda); }
+.pj-liga { position: relative; display: flex; align-items: center; gap: 14px; padding: 14px 16px; border-radius: 16px; background: linear-gradient(180deg, #3a2d6e, #261c4f); color: #fff; }
+.pj-xp { position: absolute; top: -12px; left: -10px; width: 46px; height: 46px; display: grid; place-items: center;
+  background: radial-gradient(circle at 35% 30%, #9fd3ff, #2c6dc4 60%, #173a7a); clip-path: polygon(50% 0, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%); }
+.pj-xp b { font: 400 15px var(--font-jogo, inherit); color: #fff; text-shadow: 0 1px 0 #0a1a3a, 0 0 2px #0a1a3a; margin-top: 3px; }
+.pj-liga-ico { width: 82px; height: 82px; object-fit: contain; flex: none; filter: drop-shadow(0 6px 5px rgb(0 0 0 / .5)); }
+.pj-liga-t { display: grid; gap: 2px; min-width: 0; }
+.pj-liga-t small { font-size: 12px; font-weight: 800; color: #cbbcff; }
+.pj-liga-t > b { font: 400 21px/1.1 var(--font-jogo, inherit); }
+.pj-trof { display: inline-flex; align-items: center; gap: 6px; margin-top: 4px; padding: 4px 12px 4px 6px; border-radius: 999px; background: rgb(0 0 0 / .4); font-size: 13px; font-weight: 700; justify-self: start; }
+.pj-trof img { width: 22px; height: 22px; } .pj-trof b { font: 400 18px var(--font-jogo, inherit); color: #ffd95a; }
+.pj-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.pj-st { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 14px; background: var(--card-2); min-width: 0; }
+.pj-st img { width: 34px; height: 34px; object-fit: contain; flex: none; }
+.pj-st div { display: grid; min-width: 0; }
+.pj-st b { font: 400 21px/1.1 var(--font-jogo, inherit); }
+.pj-st small { font-size: 11.5px; font-weight: 700; color: var(--tinta-3); line-height: 1.2; }
+.pj-nota { grid-column: 1 / -1; font-size: 12px; }
+@media (max-width: 1100px) { .perfil-jogo { grid-template-columns: 1fr; } .pj-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+:root[data-theme="vila"] .perfil-jogo { background: linear-gradient(180deg, #1f3454, #18294a); border: 3px solid #060d1a; box-shadow: 0 5px 0 #060d1a, 0 14px 20px -10px rgb(0 0 0 / .7), inset 0 2px 0 rgb(160 200 255 / .25); }
+:root[data-theme="vila"] .pj-liga { border: 3px solid #060d1a; box-shadow: 0 4px 0 #060d1a, inset 0 2px 0 rgb(220 200 255 / .3); }
+:root[data-theme="vila"] .pj-liga-t > b { text-shadow: 0 2px 0 #060d1a; }
+:root[data-theme="vila"] .pj-st { background: rgb(8 16 30 / .45); border: 2px solid #0a1322; }
+:root[data-theme="vila"] .pj-st b { color: #ffe9a8; text-shadow: 0 2px 0 #060d1a; }
+.pj-xp { width: 58px; height: 58px; top: -16px; left: -14px; } .pj-xp b { font-size: 14px; margin-top: 5px; }

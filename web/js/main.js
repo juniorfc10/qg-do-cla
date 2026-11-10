@@ -8,6 +8,7 @@ import { cwl } from "./cwl.js";
 import { cwlBonus } from "./cwlbonus.js";
 import { layouts } from "./layouts.js";
 import * as K from "./comunidade.js";
+import { overview } from "./painel.js";
 
 const cfg = window.QG_CONFIG || {};
 const APP = cfg.APP_NAME || "QG do Clã";
@@ -36,7 +37,7 @@ const selectedClan = () => clans.find((c) => c.tag === clanSel) || null;
 const ADMIN_ONLY = /^#\/(bonus|relatorios|acesso)/;
 
 const ROUTES = [
-  [/^#\/?$/, V.overview],
+  [/^#\/?$/, overview],
   [/^#\/guerras$/, V.wars],
   [/^#\/guerra\/(.+)$/, V.warDetail],
   [/^#\/jogadores$/, V.players],
@@ -94,8 +95,8 @@ function shell() {
   return `
   <div class="app">
     <aside class="side">
-      <div class="brand" title="${esc(APP)}"><div class="brand-mark">QG</div></div>
-      ${links()}
+      <a class="brand" href="#/" title="${esc(APP)}"><div class="brand-mark">QG</div><b>${esc(APP)}<small>${esc(selectedClan()?.name || (clans.length > 1 ? "Todos os clãs" : clans[0]?.name || ""))}</small></b></a>
+      <nav class="side-nav">${links()}</nav>
       <div class="side-foot">
         <button class="icon-btn" data-act="theme" title="Trocar tema (claro, escuro, Clash)" aria-label="Trocar tema">${themeIcon}</button>
         ${api.isDemo ? "" : `<button class="icon-btn" data-act="logout" title="Sair" aria-label="Sair">${ICONS.logout}</button>`}
@@ -292,6 +293,19 @@ async function refreshNow() {
 }
 setInterval(() => { if (!document.hidden) checkNewData(); }, 120000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) checkNewData(); });
+
+// Acesso master (admin): Ctrl+Shift+D no navegador, ou 5 toques seguidos no escudo "QG" no celular.
+// Só abre a tela de entrada; quem entra continua precisando do usuário e senha de admin.
+function abrirMaster() { if (!/^#\/login/.test(location.hash)) location.hash = "#/login/admin"; }
+document.addEventListener("keydown", (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "d") { e.preventDefault(); abrirMaster(); }
+});
+let toques = [];
+document.addEventListener("click", (e) => {
+  if (!e.target.closest(".brand")) return;
+  const t = Date.now(); toques = toques.filter((x) => t - x < 2500); toques.push(t);
+  if (toques.length >= 5) { toques = []; e.preventDefault(); abrirMaster(); }
+}, true);
 
 window.addEventListener("hashchange", route);
 document.title = APP;

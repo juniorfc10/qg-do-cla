@@ -104,7 +104,7 @@ export function login(root, app, msg = "") {
     });
   };
   let tipo = null; try { tipo = localStorage.getItem("qg.tipo"); } catch { /* */ }
-  render(tipo === "conta" ? "senha" : "link");
+  render(tipo === "conta" || /^#\/login\/admin/.test(location.hash) ? "senha" : "link");
 }
 
 /** Aceita o link inteiro (https://.../#/e/CODIGO) ou só o código, com ou sem traço. */
@@ -126,7 +126,7 @@ export async function identify(root, done) {
     <div class="brand"><div class="brand-mark">QG</div><b>QG do Clã</b></div>
     <div class="card stack">${inner}</div>
     ${/QGdoClaApp/.test(navigator.userAgent) ? "" : `<a class="btn" href="app/qg-do-cla.apk" style="justify-self:center">📥 Baixar o app para Android</a>`}
-    <a class="btn ghost sm" href="#/login" style="justify-self:center">Sou admin / tenho código</a></div></div>`;
+</div></div>`;
 
   const pick = () => {
     root.innerHTML = frame(`
@@ -291,7 +291,7 @@ function clanHero(clan, members, compact = false) {
 
 const kpi = (label, value, foot = "") => `<div class="kpi"><div class="label">${esc(label)}</div><div class="value num">${value}</div><div class="foot">${esc(foot)}</div></div>`;
 
-function warList(wars, showClan = false) {
+export function warList(wars, showClan = false) {
   if (!wars.length) return empty("Nenhuma guerra registrada ainda", "Elas aparecem aqui conforme o coletor roda.");
   const word = (w) => (w.state === "preparation" ? "Preparação" : w.state === "inWar" ? "Em batalha" : { win: "Vitória", lose: "Derrota", tie: "Empate" }[w.result] || "—");
   const cls = (w) => (["preparation", "inWar"].includes(w.state) ? "live" : w.result || "tie");
@@ -406,7 +406,7 @@ export async function wars(view, { clanTag, clans }) {
 }
 
 // Tabela da Liga em andamento (mês atual), no topo de Guerras e da Visão geral
-async function ligaAtual(host, tag, clans) {
+export async function ligaAtual(host, tag, clans) {
   if (!host || !tag) return;
   const gs = await api.cwlGroups?.(tag).catch(() => []) || [];
   const mes = new Date().toISOString().slice(0, 7);
@@ -691,6 +691,22 @@ export async function playerDetail(view, { params: [tag], me }) {
           ${me?.admin ? `<a href="#/bonus" class="clan-pill" style="background:var(--sol-t);color:var(--sol-i)">Bônus da liga: ${bonSent.length
             ? `${bonSent.length}× · último ${seasonLabel(bonSent.map((b) => b.season).sort().pop())}` : "nunca recebeu"}${bonNext ? ` · na fila (${seasonLabel(bonNext.season)})` : ""}</a>` : ""}</div></div>
     </div>
+    <section class="perfil-jogo">
+      <div class="pj-liga">
+        <div class="pj-xp" title="Nível de experiência"><b class="num">${n0(p.exp_level)}</b></div>
+        ${p.league_icon ? `<img class="pj-liga-ico" src="${esc(p.league_icon)}" alt="">` : `<img class="pj-liga-ico" src="img/vila/trofeu.webp" alt="">`}
+        <div class="pj-liga-t"><small>Liga ranqueada</small><b>${esc(p.league_name || "Sem liga")}</b>
+          <span class="pj-trof"><img src="img/vila/trofeu.webp" alt=""> <b class="num">${n0(p.trophies)}</b> troféus</span></div>
+      </div>
+      <div class="pj-grid">
+        ${[["trofeu", "Recorde de troféus", p.best_trophies], ["estrela", "Estrelas de guerra", p.war_stars],
+          ["espadas", "Ataques vencidos", p.attack_wins], ["escudo", "Defesas vencidas", p.defense_wins],
+          ["gema", "Tropas doadas", p.donations], ["engrenagem", "Tropas recebidas", p.donations_received],
+          ["mapa", "Ouro na capital", p.capital_contributions], ["trofeu", `Troféus no construtor${p.builder_hall ? ` (CC${p.builder_hall})` : ""}`, p.builder_trophies]]
+          .filter(([, , v]) => v != null).map(([ico, l, v]) => `<div class="pj-st"><img src="img/vila/${ico}.webp" alt=""><div><b class="num">${n0(v)}</b><small>${esc(l)}</small></div></div>`).join("")}
+      </div>
+      <div class="muted pj-nota">Do perfil no jogo. Ataques, defesas e doações contam a temporada atual.</div>
+    </section>
     <div class="kpis">
       ${kpi("Heróis", pct(heroPct(p)), `do máximo para CV${p.th_level}`)}
       ${kpi("Laboratório", pct(lab), "tropas, feitiços e cerco")}

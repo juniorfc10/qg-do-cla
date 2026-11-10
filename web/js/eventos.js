@@ -17,7 +17,7 @@ const kpi = (label, value, foot = "") => `<div class="kpi"><div class="label">${
 // ---------------------------------------------------------------------------
 // Calendário (datas fixas do jogo, em UTC)
 // ---------------------------------------------------------------------------
-function raidWindow(now = new Date()) {
+export function raidWindow(now = new Date()) {
   // Raide: sexta 07:00 UTC até segunda 07:00 UTC
   const d = new Date(now); d.setUTCHours(7, 0, 0, 0);
   const back = (d.getUTCDay() + 2) % 7;                   // dias desde a última sexta
@@ -28,20 +28,20 @@ function raidWindow(now = new Date()) {
   const next = new Date(d.getTime() + 7 * 864e5);
   return { start: next, end: new Date(next.getTime() + 3 * 864e5), live: false };
 }
-function gamesWindow(now = new Date()) {
+export function gamesWindow(now = new Date()) {
   const mk = (y, m) => ({ start: new Date(Date.UTC(y, m, 22, 8)), end: new Date(Date.UTC(y, m, 28, 8)) });
   let w = mk(now.getUTCFullYear(), now.getUTCMonth());
   if (now >= w.end) w = mk(now.getUTCFullYear(), now.getUTCMonth() + 1);
   return { ...w, live: now >= w.start && now < w.end, season: `${w.start.getUTCFullYear()}-${String(w.start.getUTCMonth() + 1).padStart(2, "0")}` };
 }
-function cwlWindow(now = new Date()) {
+export function cwlWindow(now = new Date()) {
   const mk = (y, m) => ({ start: new Date(Date.UTC(y, m, 1, 8)), end: new Date(Date.UTC(y, m, 11, 8)) });
   let w = mk(now.getUTCFullYear(), now.getUTCMonth());
   if (now >= w.end) w = mk(now.getUTCFullYear(), now.getUTCMonth() + 1);
   return { ...w, live: now >= w.start && now < w.end };
 }
 
-const left = (ms) => {
+export const left = (ms) => {
   const s = Math.max(0, Math.round(ms / 1000));
   const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
   return d ? `${d}d ${h}h` : h ? `${h}h ${m}min` : `${m}min`;
