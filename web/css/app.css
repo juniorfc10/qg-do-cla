@@ -1172,3 +1172,117 @@ th { font-family: var(--font-jogo); font-weight: 400; text-transform: uppercase;
   :root[data-theme="vila"] .card > .card-h:first-child { margin: -20px -20px 12px; }
   :root[data-theme="vila"] .kpi .value { font-size: 28px; }
 }
+
+/* Tema Vila: cantos dourados da moldura e ícones ilustrados nas abas (artes enviadas pelo Elias) */
+:root[data-theme="vila"] .main::after {
+  content: ""; position: absolute; inset: -20px; pointer-events: none; z-index: 3;
+  background: url(../img/vila/canto-tl.webp) left top / 78px no-repeat, url(../img/vila/canto-tr.webp) right top / 78px no-repeat,
+    url(../img/vila/canto-bl.webp) left bottom / 78px no-repeat, url(../img/vila/canto-br.webp) right bottom / 78px no-repeat,
+    url(../img/vila/fecho-cima.webp) center top / 130px no-repeat, url(../img/vila/fecho-baixo.webp) center bottom / 130px no-repeat;
+  filter: drop-shadow(0 4px 4px rgb(0 0 0 / .5));
+}
+:root[data-theme="vila"] .main { margin-top: 40px; }
+:root[data-theme="vila"] .bottom-nav { padding-top: 22px; }
+:root[data-theme="vila"] .bottom-nav .nav-link { position: relative; height: 54px; justify-content: flex-end; padding-bottom: 6px; }
+:root[data-theme="vila"] .bottom-nav .nav-link svg { display: none; }
+:root[data-theme="vila"] .bottom-nav .nav-link::before { content: ""; position: absolute; top: -24px; left: 50%; translate: -50% 0; width: 46px; height: 46px;
+  background: var(--ico) center / contain no-repeat; filter: drop-shadow(0 3px 2px rgb(0 0 0 / .55)); transition: translate .15s, scale .15s; }
+:root[data-theme="vila"] .bottom-nav .nav-link:hover::before, :root[data-theme="vila"] .bottom-nav .nav-link.on::before { translate: -50% -4px; scale: 1.12; }
+:root[data-theme="vila"] .nav-link[href="#/"] { --ico: url(../img/vila/escudo.webp); }
+:root[data-theme="vila"] .nav-link[href="#/guerras"] { --ico: url(../img/vila/espadas.webp); }
+:root[data-theme="vila"] .nav-link[href="#/jogadores"] { --ico: url(../img/vila/estrela.webp); }
+:root[data-theme="vila"] .nav-link[href="#/eventos"] { --ico: url(../img/vila/gema.webp); }
+:root[data-theme="vila"] .nav-link[href="#/ferramentas"] { --ico: url(../img/vila/engrenagem.webp); }
+:root[data-theme="vila"] .nav-link[href="#/vila"] { --ico: url(../img/vila/mapa.webp); }
+:root[data-theme="vila"] .nav-link[href="#/bonus"] { --ico: url(../img/vila/trofeu.webp); }
+:root[data-theme="vila"] .nav-link[href="#/relatorios"] { --ico: url(../img/vila/mapa.webp); }
+:root[data-theme="vila"] .nav-link[href="#/acesso"] { --ico: url(../img/vila/engrenagem.webp); }
+:root[data-theme="vila"] .tool-ico { background: none; border: 0; box-shadow: none; }
+@media (max-width: 860px) {
+  :root[data-theme="vila"] .main { margin-top: 18px; }
+  :root[data-theme="vila"] .main::after { inset: -10px; background-size: 46px, 46px, 46px, 46px, 0, 0; }
+  :root[data-theme="vila"] .bottom-nav { padding-top: 8px; }
+  :root[data-theme="vila"] .bottom-nav .nav-link { height: 50px; padding: 0; justify-content: center; }
+  :root[data-theme="vila"] .bottom-nav .nav-link::before { position: static; translate: none; width: 34px; height: 34px; }
+  :root[data-theme="vila"] .bottom-nav .nav-link:hover::before, :root[data-theme="vila"] .bottom-nav .nav-link.on::before { translate: none; }
+}
+
+/* Tema Vila nas cores do "Noite de guerra": azul-noite e ouro, com o cenário, a moldura e os ícones */
+:root[data-theme="vila"] {
+  --fundo: #0e1a2e; --painel: #1b2d49; --painel-borda: #0a1322; --card: #1b2d49; --card-2: rgb(8 16 30 / .38); --card-3: rgb(8 16 30 / .55);
+  --borda: #30486f; --borda-forte: #47639a; --tinta: #f4ebd6; --tinta-2: #c3cde0; --tinta-3: #93a3bf;
+  --acento: #f2b822; --ativo: #f2b822; --estrela: #f2b822; --grid: #30486f; --axis: #47639a; --contorno: #060d1a;
+  --bom: #6fdc8a; --ruim: #ff8a75; --degrade: linear-gradient(180deg, #ffd95a, #f2b822 55%, #d99400);
+}
+:root[data-theme="vila"] :is(.row, tbody td, .kpi, .pod, .msg) {
+  --tinta: #f4ebd6; --tinta-2: #c3cde0; --tinta-3: #93a3bf; --acento: #f2b822; --bom: #6fdc8a; --ruim: #ff8a75; --estrela: #f2b822;
+  --card-2: rgb(8 16 30 / .38); --card-3: rgb(8 16 30 / .55); --borda: #30486f;
+  --lilas-t: rgb(170 130 255 / .22); --lilas-i: #e6dcff; --menta-t: rgb(120 220 70 / .2); --menta-i: #dcf7c6; --sol-t: rgb(255 201 40 / .2); --sol-i: #ffe9a8; --ceu-t: rgb(90 160 255 / .22); --ceu-i: #d6e8ff;
+  --rosa-t: rgb(255 110 170 / .22); --rosa-i: #ffd9ea; --pessego-t: rgb(255 150 90 / .22); --pessego-i: #ffe0cc; --grafite-t: rgb(0 0 0 / .28); --grafite-i: #dfe6f2;
+  color: var(--tinta);
+}
+:root[data-theme="vila"] body::before { background: linear-gradient(rgb(10 18 34 / .3), rgb(10 18 34 / .3)), url(../img/vila-fundo.webp) center / cover no-repeat, #0e1a2e; }
+:root[data-theme="vila"] .main { background: linear-gradient(180deg, #1c3050, #132238 140px, #101d31); border-color: #0a1322;
+  box-shadow: 0 0 0 4px #e0ac35, 0 0 0 8px #7a5410, 0 34px 70px -10px rgb(0 0 0 / .85), inset 0 3px 0 rgb(255 255 255 / .12); }
+:root[data-theme="vila"] .headbar { background: #0b1526; box-shadow: 0 4px 0 #060d1a, inset 0 2px 0 rgb(255 255 255 / .08); }
+:root[data-theme="vila"] h1 { color: #f2b822; -webkit-text-fill-color: #f2b822; }
+:root[data-theme="vila"] :is(.card, .hero) { background: #1b2d49; background-image: linear-gradient(180deg, #1f3454, #18294a); border-color: #0a1322; box-shadow: 0 4px 0 #060d1a, inset 0 0 0 2px rgb(110 160 255 / .14); }
+:root[data-theme="vila"] .card > .card-h:first-child, :root[data-theme="vila"] .card:nth-of-type(3n+2) > .card-h:first-child { background: linear-gradient(180deg, #2f4d7e, #243d66); border-bottom-color: #0a1322; }
+:root[data-theme="vila"] :is(.card-h h3, .card > h3) { color: #ffd95a; }
+:root[data-theme="vila"] .sec-h h4 { color: #c3cde0; }
+:root[data-theme="vila"] .row, :root[data-theme="vila"] tbody td, :root[data-theme="vila"] tbody .sticky-col { background: linear-gradient(180deg, #27406a, #20365b); border-color: #3a5788; box-shadow: none; }
+:root[data-theme="vila"] .row { box-shadow: 0 2px 0 #060d1a, inset 0 1px 0 rgb(255 255 255 / .1); }
+:root[data-theme="vila"] tbody td:first-child { border-left-color: #3a5788; } :root[data-theme="vila"] tbody td:last-child { border-right-color: #3a5788; }
+:root[data-theme="vila"] tr.me-row td { background: linear-gradient(180deg, #4a4420, #3a3518); border-color: #a8851f; }
+:root[data-theme="vila"] tr.grp td { background: #0b1526; color: #f2b822; border-color: #0a1322; }
+:root[data-theme="vila"] th { color: #93a3bf; text-shadow: none; }
+:root[data-theme="vila"] th.sorted { color: #f2b822; }
+:root[data-theme="vila"] .kpi, :root[data-theme="vila"] .pod { background: linear-gradient(180deg, #27406a, #20365b); border-color: #3a5788; border-top-color: var(--c-f); box-shadow: 0 4px 0 #060d1a, inset 0 1px 0 rgb(255 255 255 / .1); }
+:root[data-theme="vila"] .kpi .label { color: #c3cde0; }
+:root[data-theme="vila"] .bar { background: #0a1322; } :root[data-theme="vila"] .gauge .g-bg { stroke: #0a1322; }
+:root[data-theme="vila"] .bar > i, :root[data-theme="vila"] .gauge .g-fg { background: linear-gradient(180deg, #ffd95a, #f2b822); stroke: #f2b822; }
+:root[data-theme="vila"] .chart .mark { fill: #6ea6ff; stroke: none; }
+:root[data-theme="vila"] :is(.seg, .clan-switch, .chip) { background: #0b1526; border-color: #0a1322; color: #c3cde0; }
+:root[data-theme="vila"] :is(.seg, .clan-switch) button { color: #c3cde0; }
+:root[data-theme="vila"] :is(.input, .select), :root[data-theme="vila"] tbody td .select { background: #0b1526; border-color: #47639a; color: #f4ebd6; }
+:root[data-theme="vila"] .th { background: #0b1526; color: #ffd95a; }
+:root[data-theme="vila"] .demo-banner { background: #3a3518; border-color: #a8851f; color: #ffe08a; --tinta: #ffe08a; }
+:root[data-theme="vila"] .tool b, :root[data-theme="vila"] .linkbtn { color: #ffd95a; }
+:root[data-theme="vila"] .pod.p1 .pod-h { color: #1a1203; }
+:root[data-theme="vila"] .qg-modal-box { background: #1b2d49; }
+:root[data-theme="vila"] .bottom-nav { background: linear-gradient(180deg, #1c3050, #101d31); border-color: #0a1322; }
+:root[data-theme="vila"] .bottom-nav .nav-link { background: linear-gradient(180deg, #3d62a3, #2a467a); border-color: #0a1322; box-shadow: 0 3px 0 #0a1322, inset 0 2px 0 rgb(255 255 255 / .25); text-shadow: 0 2px 0 #0a1322; }
+:root[data-theme="vila"] .bottom-nav .nav-link.on { background: var(--degrade); color: #1a1203; border-color: #7a5410; box-shadow: 0 3px 0 #7a5410, inset 0 2px 0 rgb(255 255 255 / .6); text-shadow: none; }
+
+/* Histórico de guerras: resultado em destaque (todos os temas) */
+.warrow .wr-res { text-align: center; min-width: 150px; display: grid; gap: 1px; }
+.wr-word { font-family: var(--font-jogo, inherit); font-weight: 400; font-size: 19px; letter-spacing: .03em; text-transform: uppercase; color: var(--tinta-3); }
+.warrow.win .wr-word { color: var(--bom); } .warrow.lose .wr-word { color: var(--ruim); } .warrow.live .wr-word { color: var(--alerta); }
+.wr-score { font-size: 17px; font-weight: 700; } .wr-destr { font-size: 12px; }
+.wr-star { font-style: normal; color: var(--tinta-3); opacity: .45; } .wr-star.on { color: var(--estrela); opacity: 1; }
+.wr-go { display: none; }
+@media (max-width: 600px) { .warrow .wr-res { min-width: 108px; } .wr-word { font-size: 16px; } }
+
+/* Tema Vila: correção de leitura (texto claro nas placas azuis) e histórico de guerras no estilo "registro de guerra" */
+:root[data-theme="vila"][data-theme] :is(.row, tbody td, .kpi, .pod, .msg, .toast, .login .box) {
+  --tinta: #f4ebd6; --tinta-2: #c3cde0; --tinta-3: #93a3bf; --acento: #f2b822; --bom: #6fdc8a; --ruim: #ff8a75; --estrela: #f2b822;
+  --card-2: rgb(8 16 30 / .38); --card-3: rgb(8 16 30 / .55); --borda: #30486f;
+  --lilas-t: rgb(170 130 255 / .22); --lilas-i: #e6dcff; --menta-t: rgb(120 220 70 / .2); --menta-i: #dcf7c6; --sol-t: rgb(255 201 40 / .2); --sol-i: #ffe9a8; --ceu-t: rgb(90 160 255 / .22); --ceu-i: #d6e8ff;
+  --rosa-t: rgb(255 110 170 / .22); --rosa-i: #ffd9ea; --pessego-t: rgb(255 150 90 / .22); --pessego-i: #ffe0cc; --grafite-t: rgb(0 0 0 / .28); --grafite-i: #dfe6f2;
+  color: var(--tinta);
+}
+:root[data-theme="vila"][data-theme] .demo-banner { --tinta: #ffe08a; --tinta-2: #ffe08a; color: #ffe08a; background: #3a3518; border-color: #a8851f; }
+:root[data-theme="vila"] :is(.toast, .login .box) { background: #1b2d49; border: 3px solid #0a1322; }
+:root[data-theme="vila"] .kpi .value { color: #f4ebd6; }
+:root[data-theme="vila"] .warlog { gap: 9px; }
+:root[data-theme="vila"] .warrow { padding: 12px 14px; border-width: 3px; border-radius: 12px; }
+:root[data-theme="vila"] .warrow.win { border-color: #3f8f4f; background: linear-gradient(180deg, #24503f, #1d4136); }
+:root[data-theme="vila"] .warrow.lose { border-color: #9a3d3d; background: linear-gradient(180deg, #5a2a35, #48212c); }
+:root[data-theme="vila"] .warrow.live { border-color: #a8851f; background: linear-gradient(180deg, #4a4420, #3a3518); }
+:root[data-theme="vila"] .warrow .title { font-family: var(--font-jogo); font-weight: 400; font-size: 18px; letter-spacing: .02em; text-transform: uppercase; }
+:root[data-theme="vila"] .wr-word { font-size: 26px; -webkit-text-stroke: 1.2px #060d1a; paint-order: stroke fill; text-shadow: 0 3px 0 #060d1a; }
+:root[data-theme="vila"] .warrow.win .wr-word { color: #8ff05a; } :root[data-theme="vila"] .warrow.lose .wr-word { color: #ff5a4a; } :root[data-theme="vila"] .warrow.live .wr-word { color: #ffd95a; }
+:root[data-theme="vila"] .wr-score { font-family: var(--font-jogo); font-weight: 400; font-size: 20px; }
+:root[data-theme="vila"] .wr-go { display: block; flex: none; width: 54px; height: 46px; border-radius: 10px; border: 2px solid #173a7a;
+  background: url(../img/vila/mapa.webp) center / 34px no-repeat, linear-gradient(180deg, #5aa8f0, #2c6dc4); box-shadow: 0 3px 0 #173a7a, inset 0 2px 0 rgb(255 255 255 / .4); }
+@media (max-width: 600px) { :root[data-theme="vila"] .wr-go { display: none; } :root[data-theme="vila"] .wr-word { font-size: 20px; } }

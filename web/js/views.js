@@ -290,16 +290,20 @@ const kpi = (label, value, foot = "") => `<div class="kpi"><div class="label">${
 
 function warList(wars, showClan = false) {
   if (!wars.length) return empty("Nenhuma guerra registrada ainda", "Elas aparecem aqui conforme o coletor roda.");
-  return `<div class="list">${wars.map((w) => `
-    <a class="row" href="#/guerra/${encodeURIComponent(w.id)}">
+  const word = (w) => (w.state === "preparation" ? "Preparação" : w.state === "inWar" ? "Em batalha" : { win: "Vitória", lose: "Derrota", tie: "Empate" }[w.result] || "—");
+  const cls = (w) => (["preparation", "inWar"].includes(w.state) ? "live" : w.result || "tie");
+  return `<div class="list warlog">${wars.map((w) => `
+    <a class="row warrow ${cls(w)}" href="#/guerra/${encodeURIComponent(w.id)}">
       <div class="grow">
         <div class="title">vs ${esc(w.opponent_name || "?")}</div>
         <div class="sub">${typeChip(w.war_type)} · ${date(w.start_time)} · ${w.team_size}×${w.team_size}${w.cwl_round ? ` · rodada ${w.cwl_round}` : ""}${showClan ? ` · <span class="clan-pill">${esc(w.clan_name)}</span>` : ""}</div>
       </div>
-      <div style="text-align:right">
-        <div class="score num">${n0(w.clan_stars)}<span class="muted" style="font-size:14px"> × ${n0(w.opponent_stars)}</span></div>
-        ${result(w)}
+      <div class="wr-res">
+        <b class="wr-word">${word(w)}</b>
+        <div class="wr-score num"><i class="wr-star ${cls(w) === "win" ? "on" : ""}">★</i> ${n0(w.clan_stars)} <span class="muted">×</span> ${n0(w.opponent_stars)} <i class="wr-star ${cls(w) === "lose" ? "on" : ""}">★</i></div>
+        <div class="wr-destr muted num">${pct(w.clan_destruction, 1)} × ${pct(w.opponent_destruction, 1)}</div>
       </div>
+      <span class="wr-go" aria-hidden="true"></span>
     </a>`).join("")}</div>`;
 }
 
