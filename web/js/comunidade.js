@@ -13,6 +13,7 @@ const TOOLS = [
   ["#/comparar", "⚖️", "Comparar vilas", "Duas vilas lado a lado, unidade por unidade."],
   ["#/plano-guerra", "⚔️", "Plano de guerra", "Alvos Espelho/Hit-Down, contagem regressiva, alertas e texto pro WhatsApp."],
   ["#/cwl", "🏅", "Liga de Clãs (CWL Intel)", "Classificação, medalhas, chance de promoção e pontos fracos dos adversários."],
+  ["#/cwl-bonus", "🎖️", "Bônus da Liga", "Pesos ajustáveis (estrelas, CV acima, espelho, cedo, perdidos) e quem recebe as medalhas."],
   ["#/vila", "🏰", "Progresso da vila", "Importe o JSON da vila para ver construções, defesas e muros."],
   ["#/guias", "📘", "Guias", "Ordem de melhorias, estratégia de CWL e de guerra, tier list de equipamentos."],
   ["#/taverna", "🍺", "Taverna", "Chat do clã dentro do app."],

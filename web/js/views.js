@@ -1175,7 +1175,8 @@ export async function bonus(view, { clanTag, clans }) {
     view.innerHTML = `
     <div class="topbar">
       <div><h1>Bônus da liga</h1><div class="sub">Quem recebeu as medalhas de bônus da CWL, quanto, e quem está na fila</div></div>
-      <select class="select" id="bseason" aria-label="Temporada">${seasonOpts.map((s) => `<option value="${s}" ${s === season ? "selected" : ""}>Liga de ${seasonLabel(s)}</option>`).join("")}</select>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><a class="btn sm primary" href="#/cwl-bonus">🏅 Calculadora de bônus</a>
+      <select class="select" id="bseason" aria-label="Temporada">${seasonOpts.map((s) => `<option value="${s}" ${s === season ? "selected" : ""}>Liga de ${seasonLabel(s)}</option>`).join("")}</select></div>
     </div>
     <div class="stack">
       <div class="kpis">

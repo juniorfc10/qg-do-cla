@@ -130,7 +130,8 @@ export async function cwl(view, { clanTag, clans }) {
     const g = groups[si];
     const clan = clans.find((c) => c.tag === tagSel);
     const head = `<div class="topbar"><div><h1>Liga de Clãs</h1><div class="sub">CWL Intel · classificação, medalhas, chance de promoção e os adversários${clan ? ` · ${esc(clan.name)}` : ""}</div></div>
-      ${groups.length > 1 ? `<select class="select" id="season">${groups.map((x, i) => `<option value="${i}" ${i === si ? "selected" : ""}>${esc(x.season)}</option>`).join("")}</select>` : ""}</div>`;
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><a class="btn sm primary" href="#/cwl-bonus">🏅 Calculadora de bônus</a>
+      ${groups.length > 1 ? `<select class="select" id="season">${groups.map((x, i) => `<option value="${i}" ${i === si ? "selected" : ""}>${esc(x.season)}</option>`).join("")}</select>` : ""}</div></div>`;
     if (!g) {
       view.innerHTML = `<div class="stack">${head}<div class="card">${empty("Nenhuma Liga registrada ainda", " Quando a próxima Liga começar (dia 1º de cada mês), o coletor guarda o grupo inteiro: os 8 clãs e todas as guerras.")}</div></div>`;
       return;
@@ -175,7 +176,7 @@ export async function cwl(view, { clanTag, clans }) {
         <div class="stackbar" style="height:28px">${sim.up ? `<i style="width:${sim.up}%;background:var(--menta-f, #3c9)" title="Promoção"></i>` : ""}<i style="width:${sim.stay}%;background:var(--ceu-f, #7ab)" title="Permanece"></i>${sim.down ? `<i style="width:${sim.down}%;background:var(--rosa-f, #d66)" title="Rebaixamento"></i>` : ""}</div>
         <div class="legend"><span><i style="background:var(--menta-f, #3c9)"></i>Promoção ${pct(sim.up)}</span><span><i style="background:var(--ceu-f, #7ab)"></i>Permanece ${pct(sim.stay)}</span>${down ? `<span><i style="background:var(--rosa-f, #d66)"></i>Rebaixamento ${pct(sim.down)}</span>` : ""}
           <span>Posição esperada: <b>${n1(sim.expPos)}º</b></span>${med ? `<span>Medalhas esperadas: <b>${n0(sim.dist.reduce((s, p, i) => s + (p / 100) * med[i], 0))}</b></span>` : ""}</div>
-        ${bonusN != null ? `<div class="muted" style="font-size:12.5px;margin-top:8px">Bônus para distribuir: <b>${bonusN}</b> (garantidos da liga + 1 por guerra vencida) · <a href="#/bonus">fila do bônus</a></div>` : ""}
+        ${bonusN != null ? `<div class="muted" style="font-size:12.5px;margin-top:8px">Bônus para distribuir: <b>${bonusN}</b> (garantidos da liga + 1 por guerra vencida) · <a href="#/cwl-bonus">quem merece (calculadora)</a></div>` : ""}
         <div class="muted" style="font-size:12px;margin-top:6px">A simulação repete as guerras que faltam milhares de vezes usando a média de estrelas de ataque e de defesa de cada clã até agora.</div>
       </div>` : ""}
       ${live || next ? `<div class="card"><div class="card-h"><h3>${live ? "Guerra de hoje" : "Próximo adversário"}</h3>${live ? `<a class="hint" href="#/plano-guerra">plano de guerra →</a>` : ""}</div>

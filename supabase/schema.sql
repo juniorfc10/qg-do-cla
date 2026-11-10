@@ -1101,3 +1101,24 @@ begin
 end $$;
 revoke all on function request_tag_lookup(text) from public, anon;
 grant execute on function request_tag_lookup(text) to authenticated;
+
+-- =====================================================================
+-- Calculadora de bônus da Liga: política de pontuação por clã e a hora
+-- em que cada ataque apareceu (para o bônus de "ataque cedo").
+-- =====================================================================
+alter table war_attacks add column if not exists seen_at timestamptz;          -- antigas ficam vazias
+alter table war_attacks alter column seen_at set default now();                -- novas: hora da coleta que viu o ataque
+
+create table if not exists bonus_policy (
+  clan_tag    text primary key,
+  policy      jsonb not null default '{}',
+  updated_at  timestamptz not null default now(),
+  updated_by  text
+);
+alter table bonus_policy enable row level security;
+drop policy if exists "core le" on bonus_policy;
+create policy "core le" on bonus_policy for select to authenticated using (is_member());
+drop policy if exists "lider grava politica" on bonus_policy;
+create policy "lider grava politica" on bonus_policy for insert to authenticated with check (can_lead());
+drop policy if exists "lider atualiza politica" on bonus_policy;
+create policy "lider atualiza politica" on bonus_policy for update to authenticated using (can_lead()) with check (can_lead());
