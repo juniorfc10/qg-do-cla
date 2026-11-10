@@ -1069,13 +1069,13 @@ th { font-family: var(--font-jogo); font-weight: 400; text-transform: uppercase;
   color: var(--tinta);
 }
 :root[data-theme="vila"] body { background: #2a1a2e; }
-:root[data-theme="vila"] body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: url(../img/vila.svg) center / cover no-repeat; }
+:root[data-theme="vila"] body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: linear-gradient(rgb(20 10 24 / .18), rgb(20 10 24 / .18)), url(../img/vila-fundo.webp) center / cover no-repeat, #2a1a2e; }
 
 /* moldura */
 :root[data-theme="vila"] .app { display: block; }
 :root[data-theme="vila"] .side { display: none; }
 :root[data-theme="vila"] .main {
-  max-width: 1180px; margin: 26px auto 150px; padding: 16px 20px 24px; position: relative;
+  max-width: 1080px; margin: 26px auto 150px; padding: 16px 20px 24px; position: relative;
   background: linear-gradient(180deg, #8a5526, #6a3d18 120px, #5c3414); border: 4px solid #33190a; border-radius: 22px;
   box-shadow: 0 0 0 4px #e0ac35, 0 0 0 8px #7a5410, 0 34px 70px -10px rgb(0 0 0 / .8), inset 0 3px 0 rgb(255 255 255 / .22), inset 0 0 0 3px rgb(0 0 0 / .18);
 }
@@ -1153,7 +1153,7 @@ th { font-family: var(--font-jogo); font-weight: 400; text-transform: uppercase;
 /* abas do jogo: sempre embaixo, roxas, com a ativa em ouro */
 :root[data-theme="vila"] .bottom-nav {
   display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; position: fixed; z-index: 20; bottom: 14px; left: 50%; transform: translateX(-50%);
-  width: min(1180px, 100% - 20px); padding: 10px; background: linear-gradient(180deg, #7a4a1d, #56300f); border: 4px solid #33190a; border-radius: 18px;
+  width: min(1080px, 100% - 20px); padding: 10px; background: linear-gradient(180deg, #7a4a1d, #56300f); border: 4px solid #33190a; border-radius: 18px;
   box-shadow: 0 0 0 3px #e0ac35, 0 18px 40px -8px rgb(0 0 0 / .8), inset 0 2px 0 rgb(255 255 255 / .2); backdrop-filter: none; -webkit-backdrop-filter: none;
 }
 :root[data-theme="vila"] .bottom-nav .nav-link { width: auto; height: 58px; display: flex; flex-direction: column; gap: 2px; align-items: center; justify-content: center; border-radius: 10px; color: #fff;
