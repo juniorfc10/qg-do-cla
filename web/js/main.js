@@ -70,8 +70,14 @@ function currentTheme() {
   if (set) return set;
   return matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 }
+const NEXT_THEME = { light: "dark", dark: "clash", clash: "light" };
+function setTheme(next) {
+  document.documentElement.dataset.theme = next;
+  try { localStorage.setItem(TKEY, next); } catch { /* */ }
+  route();
+}
 function toggleTheme() {
-  const next = currentTheme() === "dark" ? "light" : "dark";
+  const next = NEXT_THEME[currentTheme()] || "light";
   document.documentElement.dataset.theme = next;
   try { localStorage.setItem(TKEY, next); } catch { /* */ }
   route();
@@ -81,7 +87,7 @@ function shell() {
   const hash = location.hash || "#/";
   const links = () => NAV.filter(([h]) => me?.admin || !ADMIN_ONLY.test(h))
     .map(([h, label, icon, re]) => `<a class="nav-link ${re.test(hash) ? "on" : ""}" href="${h}" data-label="${label}" aria-label="${label}">${icon}<span>${label}</span></a>`).join("");
-  const themeIcon = currentTheme() === "dark" ? ICONS.sun : ICONS.moon;
+  const themeIcon = { light: ICONS.moon, dark: ICONS.castle, clash: ICONS.sun }[currentTheme()] || ICONS.moon;
   const initial = esc((me?.nome || me?.email || "?")[0].toUpperCase());
   return `
   <div class="app">
@@ -89,7 +95,7 @@ function shell() {
       <div class="brand" title="${esc(APP)}"><div class="brand-mark">QG</div></div>
       ${links()}
       <div class="side-foot">
-        <button class="icon-btn" data-act="theme" title="Trocar tema" aria-label="Trocar tema">${themeIcon}</button>
+        <button class="icon-btn" data-act="theme" title="Trocar tema (claro, escuro, Clash)" aria-label="Trocar tema">${themeIcon}</button>
         ${api.isDemo ? "" : `<button class="icon-btn" data-act="logout" title="Sair" aria-label="Sair">${ICONS.logout}</button>`}
       </div>
     </aside>
@@ -237,6 +243,8 @@ document.addEventListener("click", async (e) => {
     return;
   }
   if (act === "theme") { toggleTheme(); return; }
+  const tset = e.target.closest("[data-set-theme]")?.dataset.setTheme;
+  if (tset) { setTheme(tset); return; }
   if (act === "refresh") { refreshNow(); return; }
   if (act === "bateria") { window.QGNative?.liberarBateria?.(); return; }
   if (act === "lembrete-nao") { try { sessionStorage.setItem("qg.lembrete.fechado", "1"); } catch { /* */ } route(); return; }
