@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice">
+<defs>
+<linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4b3a78"/><stop offset=".35" stop-color="#b8577a"/><stop offset=".6" stop-color="#f29a54"/><stop offset=".75" stop-color="#ffd27a"/></linearGradient>
+<radialGradient id="sun"><stop offset="0" stop-color="#fff6c8"/><stop offset=".5" stop-color="#ffd76a"/><stop offset="1" stop-color="#ffb24a" stop-opacity="0"/></radialGradient>
+<radialGradient id="glow"><stop offset="0" stop-color="#ffc85a" stop-opacity=".8"/><stop offset="1" stop-color="#ffc85a" stop-opacity="0"/></radialGradient>
+<linearGradient id="g1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7fae3e"/><stop offset="1" stop-color="#3f6f24"/></linearGradient>
+<linearGradient id="st" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8d93a8"/><stop offset="1" stop-color="#545a70"/></linearGradient>
+<g id="pine"><path d="M0-90 26-40H12L34 0H16L40 44H-40L-16 0H-34L-12-40H-26Z" fill="#2f5d3a"/><path d="M0-90 26-40H12L34 0H16L40 44H0Z" fill="#244a30"/><rect x="-6" y="44" width="12" height="22" fill="#5b3a1c"/></g>
+<g id="torch"><circle r="46" fill="url(#glow)"/><rect x="-4" y="6" width="8" height="46" fill="#5b3a1c"/><path d="M0-22C10-8 12 0 0 10-12 0-10-8 0-22Z" fill="#ffb02e"/><path d="M0-10C5-3 5 2 0 7-5 2-5-3 0-10Z" fill="#fff0a8"/></g>
+<g id="block"><rect width="92" height="60" rx="8" fill="url(#st)" stroke="#3a3f55" stroke-width="4"/><rect x="6" y="5" width="80" height="12" rx="5" fill="#fff" opacity=".18"/></g>
+</defs>
+<rect width="1600" height="900" fill="url(#s)"/>
+<circle cx="1230" cy="430" r="230" fill="url(#sun)"/><circle cx="1230" cy="430" r="62" fill="#fff3c0"/>
+<g fill="#fff" opacity=".35"><ellipse cx="300" cy="150" rx="170" ry="26"/><ellipse cx="420" cy="180" rx="120" ry="18"/><ellipse cx="1050" cy="110" rx="190" ry="24"/><ellipse cx="1400" cy="210" rx="130" ry="18"/></g>
+<path d="M0 520 220 380 420 500 640 360 860 510 1080 400 1320 520 1600 410V900H0Z" fill="#6a4a7c"/>
+<path d="M0 560 260 470 520 560 800 480 1100 570 1380 500 1600 560V900H0Z" fill="#7b5a6e" opacity=".8"/>
+<path d="M0 600Q400 520 800 590T1600 570V900H0Z" fill="url(#g1)"/>
+<g><use href="#pine" x="120" y="560"/><use href="#pine" x="210" y="590" transform="scale(1)"/><use href="#pine" x="1380" y="560"/><use href="#pine" x="1480" y="600"/><use href="#pine" x="1290" y="610"/><use href="#pine" x="330" y="620"/></g>
+<!-- cabana de madeira -->
+<g transform="translate(60 330)">
+<rect x="20" y="170" width="300" height="230" fill="#8a8fa6" stroke="#3a3f55" stroke-width="5"/>
+<g stroke="#3a3f55" stroke-width="3" opacity=".5"><path d="M20 230H320M20 290H320M20 350H320M100 170V230M220 170V230M60 230V290M180 230V290M280 230V290M120 290V350M240 290V350"/></g>
+<path d="M-20 180 170 30 360 180Z" fill="#8a4a2a" stroke="#3a1c0c" stroke-width="6" stroke-linejoin="round"/><path d="M170 30 360 180H170Z" fill="#6f3820"/>
+<path d="M120 400V300a50 50 0 0 1 100 0V400Z" fill="#5b3212" stroke="#2a1407" stroke-width="5"/><path d="M170 250V400" stroke="#2a1407" stroke-width="4"/>
+<circle cx="170" cy="130" r="30" fill="#a05cf0" stroke="#3a1c6b" stroke-width="5"/><circle cx="160" cy="120" r="9" fill="#fff" opacity=".6"/>
+</g>
+<!-- muralha de pedra à direita -->
+<g transform="translate(1180 520)"><use href="#block"/><use href="#block" x="96"/><use href="#block" x="192"/><use href="#block" x="288"/><use href="#block" x="48" y="-62"/><use href="#block" x="240" y="-62"/><use href="#block" x="336" y="-62"/></g>
+<g transform="translate(-30 640)"><use href="#block"/><use href="#block" x="96"/><use href="#block" y="64"/><use href="#block" x="48" y="-62"/></g>
+<g transform="translate(1420 680)"><use href="#block"/><use href="#block" x="96"/><use href="#block" x="48" y="-62"/><use href="#block" x="96" y="64"/></g>
+<path d="M0 760Q500 700 900 760T1600 740V900H0Z" fill="#3f6f24"/>
+<path d="M430 900Q700 760 1000 800T1500 900Z" fill="#b08a55" opacity=".7"/>
+<use href="#torch" x="470" y="640"/><use href="#torch" x="1150" y="640"/><use href="#torch" x="240" y="760"/><use href="#torch" x="1370" y="770"/>
+<g transform="translate(1090 330)"><rect x="-4" width="8" height="150" fill="#5b3a1c"/><path d="M4 4H90L70 34 90 64H4Z" fill="#2f6fd6" stroke="#173a7a" stroke-width="4"/><circle cx="40" cy="34" r="12" fill="#ffc928"/></g>
+<rect width="1600" height="900" fill="#1a0f1f" opacity=".28"/>
+</svg>

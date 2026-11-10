@@ -282,7 +282,7 @@ export async function ajustes(view, { me }) {
     </div>
     <div class="card stack" style="max-width:620px">
       <div class="card-h"><h3>Aparência</h3></div>
-      <div class="seg">${[["guerra", "Noite de guerra"], ["light", "Claro"], ["dark", "Escuro"], ["clash", "Pergaminho"]].map(([k, l]) => `<button data-set-theme="${k}" class="${(document.documentElement.dataset.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")) === k ? "on" : ""}">${l}</button>`).join("")}</div>
+      <div class="seg">${[["vila", "Vila (jogo)"], ["guerra", "Noite de guerra"], ["light", "Claro"], ["dark", "Escuro"], ["clash", "Pergaminho"]].map(([k, l]) => `<button data-set-theme="${k}" class="${(document.documentElement.dataset.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")) === k ? "on" : ""}">${l}</button>`).join("")}</div>
       <div class="muted" style="font-size:12.5px">O tema Clash imita os menus do jogo: pergaminho, madeira e botões dourados. Vale só para este aparelho.</div>
     </div>
     <div class="card stack" style="max-width:620px">

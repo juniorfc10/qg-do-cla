@@ -70,7 +70,7 @@ function currentTheme() {
   if (set) return set;
   return matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 }
-const NEXT_THEME = { light: "dark", dark: "guerra", guerra: "clash", clash: "light" };
+const NEXT_THEME = { light: "dark", dark: "guerra", guerra: "vila", vila: "clash", clash: "light" };
 function setTheme(next) {
   document.documentElement.dataset.theme = next;
   try { localStorage.setItem(TKEY, next); } catch { /* */ }
@@ -87,7 +87,7 @@ function shell() {
   const hash = location.hash || "#/";
   const links = () => NAV.filter(([h]) => me?.admin || !ADMIN_ONLY.test(h))
     .map(([h, label, icon, re]) => `<a class="nav-link ${re.test(hash) ? "on" : ""}" href="${h}" data-label="${label}" aria-label="${label}">${icon}<span>${label}</span></a>`).join("");
-  const themeIcon = { light: ICONS.moon, dark: ICONS.war, guerra: ICONS.castle, clash: ICONS.sun }[currentTheme()] || ICONS.moon;
+  const themeIcon = { light: ICONS.moon, dark: ICONS.war, guerra: ICONS.castle, vila: ICONS.trophy, clash: ICONS.sun }[currentTheme()] || ICONS.moon;
   const initial = esc((me?.nome || me?.email || "?")[0].toUpperCase());
   return `
   <div class="app">
