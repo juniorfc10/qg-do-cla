@@ -1179,18 +1179,15 @@ export async function account(view, { me }) {
       <button class="btn primary" type="submit">Salvar senha</button>
       ${me.email && !me.email.endsWith("@qg-do-cla.app") ? `<div class="muted" style="font-size:12.5px">Depois de definir a senha, você pode entrar com o seu e-mail e essa senha, sem esperar código.</div>` : ""}
     </form>
-    <form class="card stack" id="lf">
-      <h3>Minha vila</h3>
-      ${me.tag ? `<div>Ligada à vila <b class="num">${esc(me.tag)}</b>. <a class="hint" href="#/vila">Abrir Minha vila →</a></div>
-        <div class="muted" style="font-size:12.5px">Para trocar de vila, informe a nova tag e o token dela.</div>` :
-        `<div class="muted" style="font-size:13px">Ligue sua conta à sua vila para ver construções, muros e o que está evoluindo.${me.admin ? " Admins precisam ter a vila ligada para aparecerem com a patente do jogo." : ""}</div>`}
-      <div class="field"><label for="lt">Tag da vila</label><input class="input" id="lt" required autocapitalize="characters" placeholder="#9QLYV2R0"></div>
-      <div class="field"><label for="lk">Token de API do jogo</label><input class="input" id="lk" required autocapitalize="none" placeholder="Configurações → Mais configurações → Token de API"></div>
-      <button class="btn" type="submit">${me.tag ? "Trocar vila" : "Ligar minha vila"}</button>
-    </form>
     <div class="card stack">
-      <h3>Sair</h3>
-      <div class="muted" style="font-size:13px">Encerra a sessão neste aparelho.</div>
+      <h3>Minha vila</h3>
+      ${me.tag ? `<div>Ligada à vila <b class="num">${esc(me.tag)}</b>. <a class="hint" href="#/vila">Abrir Minha vila →</a></div>` :
+        `<div class="muted" style="font-size:13px">Informe a sua vila para ver os seus heróis, construções e o seu desempenho em destaque.</div>`}
+      <a class="btn primary" href="#/identificar" style="justify-self:start">${me.tag ? "Trocar de vila" : "Colocar a tag da minha vila"}</a>
+    </div>
+    <div class="card stack">
+      <h3>Sair da conta</h3>
+      <div class="muted" style="font-size:13px">Encerra a sessão neste aparelho e esquece o código guardado. Depois você entra de novo e escolhe a sua vila.</div>
       <button class="btn danger" data-act="logout" style="justify-self:start">Sair da conta</button>
     </div>
   </div>`;
@@ -1217,12 +1214,6 @@ export async function account(view, { me }) {
     if (a !== b) { toast("As senhas não são iguais"); return; }
     try { await api.changeMyPassword(a); toast("Senha salva"); e.target.reset(); }
     catch (err) { toast("Erro: " + err.message); }
-  });
-  view.querySelector("#lf").addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const btn = e.target.querySelector("button[type=submit]"); btn.disabled = true;
-    try { const r = await api.linkTag({ tag: view.querySelector("#lt").value, token: view.querySelector("#lk").value }); toast(`Vila ${r.tag} ligada`); location.hash = "#/vila"; location.reload(); }
-    catch (err) { btn.disabled = false; toast(err.message); }
   });
 }
 

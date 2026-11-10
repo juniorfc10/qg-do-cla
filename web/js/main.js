@@ -99,7 +99,7 @@ function shell() {
       <nav class="side-nav">${links()}</nav>
       <div class="side-foot">
         <button class="icon-btn" data-act="theme" title="Trocar tema (claro, escuro, Clash)" aria-label="Trocar tema">${themeIcon}</button>
-        ${api.isDemo ? "" : `<button class="icon-btn" data-act="logout" title="Sair" aria-label="Sair">${ICONS.logout}</button>`}
+        ${api.isDemo ? "" : `<button class="icon-btn side-sair" data-act="logout" title="Sair da conta" aria-label="Sair da conta">${ICONS.logout}<span>Sair</span></button>`}
       </div>
     </aside>
     <main class="main">
@@ -113,6 +113,7 @@ function shell() {
           <button class="refresh" data-act="refresh" title="Buscar dados novos do jogo agora">Atualizado ${esc(ago(lastRun?.finished_at))} <span aria-hidden="true">⟳</span></button>
           <button class="icon-btn mobile-only" data-act="theme" aria-label="Trocar tema" style="width:36px;height:36px">${themeIcon}</button>
           <a class="user" href="#/conta" title="Minha conta"><div class="avatar">${initial}</div><div>${esc(me?.nome || me?.username || me?.email?.split("@")[0] || "")}<small>${me?.admin ? "Admin" : "Membro"}</small></div></a>
+          ${api.isDemo ? "" : `<button class="icon-btn mobile-only" data-act="logout" aria-label="Sair da conta" title="Sair da conta" style="width:36px;height:36px">${ICONS.logout}</button>`}
           <a class="icon-btn mobile-only" href="#/conta" aria-label="Minha conta" style="width:36px;height:36px"><div class="avatar" style="width:30px;height:30px;font-size:12px">${initial}</div></a>
         </div>
       </div>
@@ -282,7 +283,11 @@ document.addEventListener("click", async (e) => {
   if (act === "bateria") { window.QGNative?.liberarBateria?.(); return; }
   if (act === "lembrete-nao") { try { sessionStorage.setItem("qg.lembrete.fechado", "1"); } catch { /* */ } route(); return; }
   if (act === "bateria-nao") { try { localStorage.setItem("qg.bateria", "nao"); } catch { /* */ } route(); return; }
-  if (act === "logout") { await api.logout(); me = null; location.hash = "#/"; route(); }
+  if (act === "logout") {
+    await api.logout();
+    try { localStorage.removeItem("qg.entrada"); localStorage.removeItem("qg.tipo"); } catch { /* */ }
+    me = null; location.hash = "#/"; route(); toast("Você saiu da conta");
+  }
 });
 
 // Atualização: o botão pede uma coleta na hora; com o app aberto, confere a cada 2 min se chegou dado novo
