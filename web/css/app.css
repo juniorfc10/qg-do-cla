@@ -1665,3 +1665,26 @@ th { font-family: var(--font-jogo); font-weight: 400; text-transform: uppercase;
   :root[data-theme="vila"] .side-foot .side-sair { width: auto; padding: 0 14px; display: flex; gap: 8px; font: 400 15px var(--font-jogo); }
   :root[data-theme="vila"] .side-foot .side-sair span { display: inline; }
 }
+
+/* =====================================================================
+   Telas de entrada (boas-vindas, login, escolha da vila) — responsividade no celular.
+   Os botões do tema de jogo usam fonte larga em caixa alta e não quebravam linha:
+   o cartão ficava mais largo que a tela e era cortado dos dois lados.
+   ===================================================================== */
+.login { grid-template-columns: minmax(0, 1fr); justify-items: center; overflow-x: hidden; }
+.login .box { min-width: 0; max-width: min(100%, 460px); grid-template-columns: minmax(0, 1fr); }
+.login .card { min-width: 0; max-width: 100%; }
+.login .stack { grid-template-columns: minmax(0, 1fr); }
+.login .box > *, .login .stack > * { min-width: 0; max-width: 100%; }
+.login .btn { white-space: normal; height: auto; min-height: 40px; padding-top: 10px; padding-bottom: 10px; line-height: 1.2; text-align: center; overflow-wrap: anywhere; }
+.login .btn.sm { min-height: 32px; padding-top: 7px; padding-bottom: 7px; }
+.login .muted, .login .ink2 { overflow-wrap: anywhere; }
+@media (max-width: 480px) {
+  .login { padding: 14px 12px; }
+  .login .card { padding-left: 16px; padding-right: 16px; }
+  .login .brand b { font-size: 26px; }
+  .login .boas-vindas h2, .boas-vindas h2 { font-size: 24px; }
+  .login .btn { font-size: 14px; }
+  .login #bvEntrar { font-size: 17px !important; }
+  .login .btn.sm { font-size: 12px; }
+}
