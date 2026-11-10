@@ -909,3 +909,195 @@ $$;
 
 -- escolher a vila sem token não vale mais
 drop function if exists claim_my_village(text);
+
+-- =====================================================================
+-- Ferramentas no estilo ClashOS: planejador, plano de guerra, CWL Intel,
+-- busca de qualquer tag, histórico da vila, guias, taverna e feedback.
+-- =====================================================================
+create table if not exists upgrade_plans (
+  player_tag  text primary key,
+  items       jsonb not null default '[]',
+  updated_at  timestamptz not null default now(),
+  updated_by  text
+);
+create table if not exists war_plans (
+  war_id       text primary key,
+  strategy     text,
+  assignments  jsonb not null default '{}',
+  notes        text,
+  updated_at   timestamptz not null default now(),
+  updated_by   text
+);
+create table if not exists cwl_groups (
+  season      text not null,
+  clan_tag    text not null,
+  league      text,              -- liga no início da temporada
+  state       text,
+  data        jsonb not null default '{}',   -- clãs do grupo e todas as guerras de todas as rodadas
+  updated_at  timestamptz not null default now(),
+  primary key (season, clan_tag)
+);
+create table if not exists tag_lookups (
+  tag           text primary key,
+  status        text not null default 'pendente' check (status in ('pendente','ok','erro')),
+  message       text,
+  data          jsonb,
+  requested_at  timestamptz not null default now(),
+  requested_by  text,
+  updated_at    timestamptz
+);
+create table if not exists village_history (
+  player_tag   text not null,
+  exported_at  timestamptz not null,
+  data         jsonb not null,
+  saved_at     timestamptz not null default now(),
+  primary key (player_tag, exported_at)
+);
+create table if not exists guias (
+  slug        text primary key,
+  titulo      text not null,
+  resumo      text,
+  conteudo    text,
+  ordem       int,
+  updated_at  timestamptz not null default now(),
+  updated_by  text
+);
+create table if not exists chat_msgs (
+  id          bigserial primary key,
+  email       text not null,
+  nome        text,
+  player_tag  text,
+  body        text not null check (char_length(body) between 1 and 500),
+  created_at  timestamptz not null default now()
+);
+create index if not exists chat_msgs_created_idx on chat_msgs (created_at desc);
+create table if not exists feedback (
+  id          uuid primary key default gen_random_uuid(),
+  tipo        text not null default 'outro',
+  mensagem    text not null check (char_length(mensagem) between 1 and 2000),
+  email       text,
+  nome        text,
+  resolvido   boolean not null default false,
+  created_at  timestamptz not null default now()
+);
+
+alter table upgrade_plans   enable row level security;
+alter table war_plans       enable row level security;
+alter table cwl_groups      enable row level security;
+alter table tag_lookups     enable row level security;
+alter table village_history enable row level security;
+alter table guias           enable row level security;
+alter table chat_msgs       enable row level security;
+alter table feedback        enable row level security;
+
+-- Admin do app ou Líder/Colíder no jogo
+create or replace function can_lead() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (
+    select 1 from members_access ma left join players pl on pl.tag = ma.player_tag
+    where lower(ma.email) = lower(coalesce(auth.jwt() ->> 'email', ''))
+      and (ma.is_admin or pl.role in ('leader', 'coLeader'))
+  );
+$$;
+grant execute on function can_lead() to authenticated;
+
+do $$
+declare t text;
+begin
+  foreach t in array array['upgrade_plans','war_plans','cwl_groups','tag_lookups','guias','chat_msgs']
+  loop
+    execute format('drop policy if exists "core le" on %I', t);
+    execute format('create policy "core le" on %I for select to authenticated using (is_member())', t);
+  end loop;
+end $$;
+
+drop policy if exists "dono grava plano" on upgrade_plans;
+create policy "dono grava plano" on upgrade_plans for insert to authenticated with check (can_view_village(player_tag));
+drop policy if exists "dono atualiza plano" on upgrade_plans;
+create policy "dono atualiza plano" on upgrade_plans for update to authenticated using (can_view_village(player_tag)) with check (can_view_village(player_tag));
+
+drop policy if exists "lider grava plano guerra" on war_plans;
+create policy "lider grava plano guerra" on war_plans for insert to authenticated with check (can_lead());
+drop policy if exists "lider atualiza plano guerra" on war_plans;
+create policy "lider atualiza plano guerra" on war_plans for update to authenticated using (can_lead()) with check (can_lead());
+
+drop policy if exists "ve historico vila" on village_history;
+create policy "ve historico vila" on village_history for select to authenticated using (can_view_village(player_tag));
+drop policy if exists "dono grava historico vila" on village_history;
+create policy "dono grava historico vila" on village_history for insert to authenticated with check (player_tag = my_player_tag());
+
+drop policy if exists "lider cria guia" on guias;
+create policy "lider cria guia" on guias for insert to authenticated with check (can_lead());
+drop policy if exists "lider edita guia" on guias;
+create policy "lider edita guia" on guias for update to authenticated using (can_lead()) with check (can_lead());
+drop policy if exists "lider apaga guia" on guias;
+create policy "lider apaga guia" on guias for delete to authenticated using (can_lead());
+
+drop policy if exists "apaga propria msg" on chat_msgs;
+create policy "apaga propria msg" on chat_msgs for delete to authenticated
+  using (is_admin() or lower(email) = lower(coalesce(auth.jwt() ->> 'email', '')));
+
+drop policy if exists "admin le feedback" on feedback;
+create policy "admin le feedback" on feedback for select to authenticated using (is_admin());
+drop policy if exists "admin resolve feedback" on feedback;
+create policy "admin resolve feedback" on feedback for update to authenticated using (is_admin());
+
+-- Taverna: o nome sai do cadastro (ninguém escreve em nome de outro)
+create or replace function chat_send(p_body text) returns bigint
+language plpgsql security definer set search_path = public as $$
+declare me record; nid bigint; b text := btrim(coalesce(p_body, ''));
+begin
+  if not is_member() then raise exception 'sem acesso'; end if;
+  if b = '' or char_length(b) > 500 then raise exception 'mensagem vazia ou longa demais'; end if;
+  select ma.email, ma.player_tag, coalesce(pl.name, ma.nome, ma.username, split_part(ma.email, '@', 1)) as nome into me
+    from members_access ma left join players pl on pl.tag = ma.player_tag
+    where lower(ma.email) = lower(auth.jwt() ->> 'email');
+  -- no máximo 10 mensagens por minuto por pessoa
+  if (select count(*) from chat_msgs where email = me.email and created_at > now() - interval '1 minute') >= 10 then
+    raise exception 'calma! muitas mensagens seguidas';
+  end if;
+  insert into chat_msgs (email, nome, player_tag, body) values (me.email, me.nome, me.player_tag, b) returning id into nid;
+  delete from chat_msgs where created_at < now() - interval '90 days';
+  return nid;
+end $$;
+revoke all on function chat_send(text) from public, anon;
+grant execute on function chat_send(text) to authenticated;
+
+create or replace function feedback_send(p_tipo text, p_mensagem text) returns uuid
+language plpgsql security definer set search_path = public as $$
+declare nid uuid; nm text;
+begin
+  if not is_registered() then raise exception 'sem acesso'; end if;
+  if (select count(*) from feedback where lower(email) = lower(auth.jwt() ->> 'email') and created_at > now() - interval '1 hour') >= 10 then
+    raise exception 'muitos envios — tente mais tarde';
+  end if;
+  select coalesce(pl.name, ma.nome, ma.username) into nm from members_access ma left join players pl on pl.tag = ma.player_tag
+    where lower(ma.email) = lower(auth.jwt() ->> 'email');
+  insert into feedback (tipo, mensagem, email, nome) values (left(coalesce(p_tipo, 'outro'), 20), left(btrim(p_mensagem), 2000), auth.jwt() ->> 'email', nm)
+    returning id into nid;
+  return nid;
+end $$;
+revoke all on function feedback_send(text, text) from public, anon;
+grant execute on function feedback_send(text, text) to authenticated;
+
+-- Busca de qualquer tag: o app pede, o coletor busca no jogo na próxima execução (disparada aqui)
+create or replace function request_tag_lookup(p_tag text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare t text; ultimo timestamptz;
+begin
+  if not is_member() then raise exception 'sem acesso'; end if;
+  t := '#' || replace(upper(regexp_replace(coalesce(p_tag, ''), '[^0-9A-Za-z]', '', 'g')), 'O', '0');
+  if char_length(t) < 4 or char_length(t) > 16 then raise exception 'tag inválida'; end if;
+  if (select count(*) from tag_lookups where requested_at > now() - interval '1 hour') >= 40 then
+    raise exception 'muitas buscas na última hora — tente mais tarde';
+  end if;
+  insert into tag_lookups (tag, status, requested_by, requested_at) values (t, 'pendente', auth.jwt() ->> 'email', now())
+    on conflict (tag) do update set status = 'pendente', message = null, requested_at = now(), requested_by = excluded.requested_by;
+  select max(at) into ultimo from coletor_disparos;
+  if ultimo is null or ultimo < now() - interval '2 minutes' then
+    begin perform qg_disparar_coletor('busca'); exception when others then null; end;
+  end if;
+  return jsonb_build_object('ok', true, 'tag', t);
+end $$;
+revoke all on function request_tag_lookup(text) from public, anon;
+grant execute on function request_tag_lookup(text) to authenticated;

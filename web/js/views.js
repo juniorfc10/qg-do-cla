@@ -377,7 +377,8 @@ export async function wars(view, { clanTag, clans }) {
   };
 
   const filtersHtml = () => `
-    <div class="topbar"><div><h1>Guerras</h1><div class="sub">Normal, amistosa e CWL — desempenho por jogador</div></div></div>
+    <div class="topbar"><div><h1>Guerras</h1><div class="sub">Normal, amistosa e CWL — desempenho por jogador</div></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn sm primary" href="#/plano-guerra">⚔️ Plano de guerra</a><a class="btn sm" href="#/cwl">🏅 Liga de Clãs</a></div></div>
     <div class="filters">
       <div class="chips">${ALL_TYPES.map((t) => `<button class="chip ${warState.types.includes(t) ? "on" : ""}" data-type="${t}">${TYPE_LABEL[t]}</button>`).join("")}</div>
       <select class="select" id="period">${Object.entries(PERIOD_LABEL).map(([k, l]) => `<option value="${k}" ${k === warState.period ? "selected" : ""}>${l}</option>`).join("")}</select>
@@ -423,7 +424,9 @@ export async function warDetail(view, { params: [id] }) {
         <div class="grow" style="flex:1;min-width:200px">
           <div class="sub" style="margin-bottom:6px">${typeChip(w.war_type)} <span class="muted" style="font-size:12.5px">· ${dateTime(w.start_time)} · ${w.team_size}×${w.team_size} · ${apm} ataque(s) cada${w.cwl_round ? ` · CWL rodada ${w.cwl_round}` : ""}</span></div>
           <h1>${esc(w.clan_name)} <span class="muted">vs</span> ${esc(w.opponent_name)}</h1>
-          <div style="margin-top:6px">${result(w)}</div>
+          <div style="margin-top:6px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">${result(w)}
+            ${["preparation", "inWar"].includes(w.state) ? `<a class="btn sm primary" href="#/plano-guerra/${encodeURIComponent(w.id)}">Plano de guerra</a>` : ""}
+            <a class="btn sm" href="#/debrief/${encodeURIComponent(w.id)}">Resumo (debrief)</a></div>
         </div>
         <div class="record">
           <div class="big num">${n0(w.clan_stars)} <span class="muted">×</span> ${n0(w.opponent_stars)} <span style="color:var(--estrela)">★</span></div>
@@ -676,6 +679,7 @@ export async function playerDetail(view, { params: [tag], me }) {
       ${kpi("★ guerra · últimas 10", n2(rowsByType[3].last.stars), `${rowsByType[3].last.attacks} ataques · ${pct(rowsByType[3].last.triples)} triplas`)}
       ${kpi("No clã há", firstSeen ? fmtSpan(now - new Date(firstSeen)) : "—", firstSeen ? `desde ${date(firstSeen, { day: "2-digit", month: "short", year: "numeric" })}` : "")}
     </div>
+    <a class="card vlink" href="#/analise/${encodeURIComponent(tag)}"><div><b>Análise completa da conta</b><div class="muted" style="font-size:13px">Prontidão para guerra, rush, prioridade de melhorias, tempo para maximizar e equipamentos</div></div><span>→</span></a>
     ${vex ? `<a class="card vlink" href="#/vila/${encodeURIComponent(tag)}"><div><b>Vila detalhada</b><div class="muted" style="font-size:13px">Construções, muros e o que está evoluindo · dados de ${date(vex.exported_at, { day: "2-digit", month: "short" })}</div></div><span>→</span></a>` : ""}
     <div class="card">
       <div class="card-h"><h3>Vila</h3><div class="seg" id="vseg"><button data-v="resumo" class="on">Resumo</button><button data-v="niveis">Todos os níveis</button></div></div>

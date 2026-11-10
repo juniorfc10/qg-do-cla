@@ -35,6 +35,9 @@ pet_house = hall_map(f"{D}/home/army-buildings/pet-house.json")
 lab = hall_map(f"{D}/home/army-buildings/laboratory.json")
 star_lab = hall_map(f"{D}/builder/army-buildings/star-laboratory.json", "builderHallRequired")
 
+# recurso: g = ouro, e = elixir, d = elixir negro, b = ouro do construtor, x = elixir do construtor
+RES = {"Gold": "g", "Elixir": "e", "Dark Elixir": "d", "Builder Gold": "b", "Builder Elixir": "x"}
+
 cat = {}
 for p in sorted(glob.glob(f"{D}/home/**/*.json", recursive=True) + glob.glob(f"{D}/builder/**/*.json", recursive=True)):
     try:
@@ -60,12 +63,24 @@ for p in sorted(glob.glob(f"{D}/home/**/*.json", recursive=True) + glob.glob(f"{
         if req is None and l.get("starLabRequired") is not None:
             req = star_lab.get(l["starLabRequired"])
         t = secs(l.get("buildTime") or l.get("upgradeTime") or l.get("researchTime"))
-        levels.append([lv, req, t])
+        row = [lv, req, t]
+        if category == "hero-equipment":
+            # minérios: brilhante, reluzente, estelar
+            row += [int(l.get("upgradeShinyOre") or 0), int(l.get("upgradeGlowingOre") or 0), int(l.get("upgradeStarryOre") or 0)]
+        else:
+            cost = l.get("buildCost") or l.get("upgradeCost") or l.get("researchCost") or 0
+            res = l.get("buildCostResource") or l.get("upgradeCostResource") or l.get("researchCostResource") or ""
+            row += [int(cost or 0), RES.get(res, "")]
+        levels.append(row)
     per = d.get("availablePerTownHall") or d.get("availablePerBuilderHall")
     cnt = [[x.get("townHallLevel") or x.get("builderHallLevel"), x.get("count")] for x in per] if per else None
     e = {"s": d.get("id"), "n": d.get("name"), "b": base, "c": category, "lv": levels}
     if cnt:
         e["q"] = cnt
+    if d.get("rarity"):
+        e["ra"] = d["rarity"]
+    if d.get("hero"):
+        e["h"] = d["hero"]
     cat[str(d["dataId"])] = e
 
 with open(out, "w", encoding="utf-8") as f:

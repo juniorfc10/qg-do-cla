@@ -392,6 +392,17 @@ def collect_current_war(api: CocApi, cur, clan_tag: str) -> str:
     return f"guerra {wtype} vs {w['opponent_name']} ({state}): {len(a)} ataques salvos"
 
 
+def _slim_side(side: dict) -> dict:
+    return {
+        "tag": side.get("tag"), "name": side.get("name"), "badge": icon(side, "small"),
+        "stars": side.get("stars"), "destr": side.get("destructionPercentage"), "attacks": side.get("attacks"),
+        "m": [{"tag": m.get("tag"), "name": m.get("name"), "th": m.get("townhallLevel"), "pos": m.get("mapPosition"),
+               "atk": [{"d": a.get("defenderTag"), "s": a.get("stars"), "p": a.get("destructionPercentage"), "t": a.get("duration")}
+                       for a in (m.get("attacks") or [])]}
+              for m in side.get("members") or []],
+    }
+
+
 def collect_cwl(api: CocApi, cur, clan_tag: str) -> str:
     code, group = api.get(f"/clans/{enc(clan_tag)}/currentwar/leaguegroup")
     if code != 200 or not group.get("rounds"):
@@ -399,22 +410,88 @@ def collect_cwl(api: CocApi, cur, clan_tag: str) -> str:
     season = group.get("season")
     cur.execute("select id from wars where war_type = 'cwl' and cwl_season = %s and state = 'warEnded'", (season,))
     done = {r[0] for r in cur.fetchall()}
+    # grupo inteiro (8 clãs, todas as guerras de todas as rodadas) para a classificação e o CWL Intel
+    group_wars = {}
+    try:
+        with cur.connection.transaction():  # savepoint: se a tabela não existir, não perde o resto
+            cur.execute("select data from cwl_groups where season = %s and clan_tag = %s", (season, clan_tag))
+            row = cur.fetchone()
+        old = row[0] if row else None
+        if isinstance(old, str):
+            old = json.loads(old)
+        group_wars = dict((old or {}).get("wars") or {})
+    except Exception:
+        pass
     saved = 0
     for i, rnd in enumerate(group["rounds"], start=1):
         for wt in rnd.get("warTags", []):
-            if not wt or wt == "#0" or wt in done:
+            if not wt or wt == "#0":
+                continue
+            ours_done = wt in done
+            if group_wars.get(wt, {}).get("state") == "warEnded" and (ours_done or clan_tag not in group_wars[wt].get("tags", [])):
                 continue
             c, war = api.get(f"/clanwarleagues/wars/{enc(wt)}")
             if c != 200:
                 continue
-            tags = {norm_tag(war.get("clan", {}).get("tag", "")), norm_tag(war.get("opponent", {}).get("tag", ""))}
-            if clan_tag not in tags:
-                continue
-            w, m, a = war_rows(wt, war, clan_tag, "cwl", True, season, i)
-            save_war(cur, w, m, a)
-            saved += 1
-            break  # cada rodada tem só uma guerra do nosso clã
-    return f"CWL {season}: {saved} guerra(s) atualizada(s)"
+            tags = [norm_tag(war.get("clan", {}).get("tag", "")), norm_tag(war.get("opponent", {}).get("tag", ""))]
+            group_wars[wt] = {"r": i, "state": war.get("state"), "tags": tags, "size": war.get("teamSize"),
+                              "prep": war.get("preparationStartTime"), "start": war.get("startTime"), "end": war.get("endTime"),
+                              "a": _slim_side(war.get("clan", {})), "b": _slim_side(war.get("opponent", {}))}
+            if clan_tag in tags and not ours_done:
+                w, m, a = war_rows(wt, war, clan_tag, "cwl", True, season, i)
+                save_war(cur, w, m, a)
+                saved += 1
+    clans = [{"tag": c.get("tag"), "name": c.get("name"), "badge": icon(c, "small"), "level": c.get("clanLevel"),
+              "members": [{"tag": m.get("tag"), "name": m.get("name"), "th": m.get("townHallLevel")} for m in c.get("members") or []]}
+             for c in group.get("clans") or []]
+    try:
+        cur.execute("select war_league from clan where tag = %s", (clan_tag,))
+        lg = (cur.fetchone() or [None])[0]
+        with cur.connection.transaction():
+            cur.execute(
+              "insert into cwl_groups (season, clan_tag, league, state, data, updated_at) values (%s, %s, %s, %s, %s, now()) "
+              "on conflict (season, clan_tag) do update set league = coalesce(cwl_groups.league, excluded.league), "
+              "state = excluded.state, data = excluded.data, updated_at = now()",
+              (season, clan_tag, lg, group.get("state"), json.dumps({"clans": clans, "wars": group_wars, "rounds": len(group["rounds"])})),
+            )
+    except Exception as e:  # tabela ainda não criada: não derruba a coleta das guerras
+        log(f"cwl_groups: {e}")
+    return f"CWL {season}: {saved} guerra(s) nossa(s), {len(group_wars)} do grupo"
+
+
+# ---------------------------------------------------------------------------
+# Busca de qualquer tag (pedida no app, em "Análise da conta")
+# ---------------------------------------------------------------------------
+
+def collect_lookups(api: CocApi, cur) -> str:
+    try:
+        with cur.connection.transaction():
+            cur.execute("select tag from tag_lookups where status = 'pendente' order by requested_at limit 15")
+            tags = [r[0] for r in cur.fetchall()]
+    except Exception:
+        return "buscas: tabela ausente"
+    ok = 0
+    for t in tags:
+        code, p = api.get(f"/players/{enc(t)}")
+        if code == 404:
+            cur.execute("update tag_lookups set status = 'erro', message = 'Tag não encontrada no jogo', updated_at = now() where tag = %s", (t,))
+            continue
+        if code != 200:
+            continue
+        clan = p.get("clan") or {}
+        data = {
+            "tag": p.get("tag"), "name": p.get("name"), "role": p.get("role"), "th_level": p.get("townHallLevel"),
+            "th_weapon": p.get("townHallWeaponLevel"), "exp_level": p.get("expLevel"), "trophies": p.get("trophies"),
+            "war_stars": p.get("warStars"), "builder_hall": p.get("builderHallLevel"),
+            "clan_tag": clan.get("tag"), "clan_name": clan.get("name"),
+            "heroes": home(p.get("heroes")), "troops": home(p.get("troops")), "spells": home(p.get("spells")),
+            "equipment": [{"name": e.get("name"), "level": e.get("level"), "max": e.get("maxLevel")}
+                          for e in p.get("heroEquipment") or [] if e.get("village", "home") == "home"],
+            "builder_heroes": home(p.get("heroes"), "builderBase"), "builder_troops": home(p.get("troops"), "builderBase"),
+        }
+        cur.execute("update tag_lookups set status = 'ok', message = null, data = %s, updated_at = now() where tag = %s", (json.dumps(data), t))
+        ok += 1
+    return f"buscas de tag: {ok}/{len(tags)}" if tags else "sem buscas de tag"
 
 
 def reconcile_warlog(api: CocApi, cur, clan_tag: str) -> str:
@@ -496,10 +573,15 @@ def collect_clan(api: CocApi, cur, clan_tag: str, position: int = 0) -> dict:
 
 
 def home(items: list | None, village: str = "home") -> list[dict]:
-    return [
-        {"name": i.get("name"), "level": i.get("level"), "max": i.get("maxLevel")}
-        for i in (items or []) if i.get("village", "home") == village
-    ]
+    out = []
+    for i in items or []:
+        if i.get("village", "home") != village:
+            continue
+        row = {"name": i.get("name"), "level": i.get("level"), "max": i.get("maxLevel")}
+        if i.get("equipment"):  # heróis: equipamentos em uso
+            row["eq"] = [e.get("name") for e in i["equipment"] if e.get("name")]
+        out.append(row)
+    return out
 
 
 SIEGE = {"Wall Wrecker", "Battle Blimp", "Stone Slammer", "Siege Barracks", "Log Launcher", "Flame Flinger",
@@ -771,6 +853,12 @@ def main() -> None:
         msgs, all_members, players_ok = [], [], True
         try:
             with conn.cursor() as cur:
+                try:
+                    msgs.append(collect_lookups(api, cur))
+                    conn.commit()
+                except Exception as e:
+                    conn.rollback()
+                    msgs.append(f"buscas: falhou ({e})")
                 failed = []
                 for pos, clan_tag in enumerate(tags):
                     try:

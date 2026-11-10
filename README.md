@@ -100,6 +100,19 @@ próprio e-mail; quem não estiver na lista vê "Acesso pendente".
 - Supabase: o e-mail de login embutido tem limite de poucos envios por hora. Se muita gente for
   entrar no mesmo dia, configure um SMTP próprio em *Authentication → Emails → SMTP*.
 
+## Ferramentas (estilo ClashOS)
+Menu **Ferramentas** no app:
+- **Análise da conta** (`#/analise`): prontidão para guerra, índice de rush, força, saúde por categoria, próximo salto de poder,
+  prioridade de melhorias, tempo para maximizar (F2P / Passe de Ouro / gemas), melhorias e recursos restantes. Ranking de prontidão
+  do clã. Qualquer tag de fora do clã pode ser buscada: o coletor busca no jogo na execução seguinte (~2 min).
+- **Planejador** de melhorias (salvo por jogador), **Equipamentos** (marcos a cada 3 níveis, onde usar o Minério Estelar) e **Comparar vilas**.
+- **Plano de guerra**: alvos Espelho/Hit-Down, contagem regressiva, alvos prioritários, alertas críticos e texto para o WhatsApp;
+  **Resumo (debrief)** de cada guerra. Só admins e Líder/Colíder do jogo editam o plano.
+- **Liga de Clãs (CWL Intel)**: o coletor guarda o grupo inteiro (8 clãs, todas as rodadas). Classificação, medalhas estimadas,
+  chance de promoção (simulação), pontos fracos dos adversários e o desempenho dos nossos por rodada.
+- **Guias** (editáveis pelos líderes), **Taverna** (chat do clã), **Feedback** e **Ajustes** (lembrete para atualizar a vila).
+- O catálogo (`web/data/catalogo.json`) agora tem custos e minérios: regenere com `python tools/gerar_catalogo.py <clash-of-clans-data>`.
+
 ## Problemas comuns
 | Sintoma | Causa provável |
 |---|---|

@@ -2,6 +2,10 @@ import { api } from "./api.js";
 import { esc, ago, ICONS, spinner, toast } from "./ui.js";
 import * as V from "./views.js";
 import { eventos } from "./eventos.js";
+import * as C from "./conta.js";
+import * as G from "./guerra.js";
+import { cwl } from "./cwl.js";
+import * as K from "./comunidade.js";
 
 const cfg = window.QG_CONFIG || {};
 const APP = cfg.APP_NAME || "QG do Clã";
@@ -12,6 +16,7 @@ const NAV = [
   ["#/guerras", "Guerras", ICONS.war, /^#\/guerra/],
   ["#/jogadores", "Jogadores", ICONS.users, /^#\/jogador/],
   ["#/eventos", "Eventos", ICONS.calendar, /^#\/eventos/],
+  ["#/ferramentas", "Ferramentas", ICONS.tools, /^#\/(ferramentas|analise|planejador|equipamentos|comparar|plano-guerra|debrief|cwl|guias|taverna|feedback|ajustes)/],
   ["#/vila", "Minha vila", ICONS.castle, /^#\/vila/],
   ["#/bonus", "Bônus", ICONS.trophy, /^#\/bonus/],
   ["#/relatorios", "Relatórios", ICONS.doc, /^#\/relatorios/],
@@ -41,6 +46,20 @@ const ROUTES = [
   [/^#\/eventos$/, eventos],
   [/^#\/vila$/, V.myVillage],
   [/^#\/vila\/(.+)$/, V.villageOf],
+  [/^#\/ferramentas$/, K.ferramentas],
+  [/^#\/analise$/, C.analiseIndex],
+  [/^#\/analise\/(.+)$/, C.analise],
+  [/^#\/planejador\/(.+)$/, C.planner],
+  [/^#\/equipamentos\/(.+)$/, C.equipamentos],
+  [/^#\/comparar(?:\/([^/]*)\/([^/]*))?$/, C.comparar],
+  [/^#\/plano-guerra(?:\/(.+))?$/, G.planoGuerra],
+  [/^#\/debrief\/(.+)$/, G.debrief],
+  [/^#\/cwl$/, cwl],
+  [/^#\/guias$/, K.guias],
+  [/^#\/guias\/(.+)$/, K.guia],
+  [/^#\/taverna$/, K.taverna],
+  [/^#\/feedback$/, K.feedback],
+  [/^#\/ajustes$/, K.ajustes],
 ];
 
 const TKEY = "qg.tema";
@@ -87,11 +106,25 @@ function shell() {
         </div>
       </div>
       ${batteryBanner()}
+      ${villageBanner()}
       ${api.isDemo ? `<div class="demo-banner">Modo demonstração — dados fictícios. Ligue o Supabase em <b>config.js</b> para ver o seu clã.</div>` : ""}
       <div id="view">${spinner()}</div>
     </main>
     <nav class="bottom-nav ${NAV.filter(([h]) => me?.admin || !ADMIN_ONLY.test(h)).length > 5 ? "dense" : ""}">${links()}</nav>
   </div>`;
+}
+
+// Lembrete de atualizar a exportação da vila (Ajustes → Lembrete)
+let vexAt = undefined;
+function villageBanner() {
+  const days = K.reminderDays();
+  if (!days || !me?.tag || vexAt === undefined || /^#\/vila/.test(location.hash)) return "";
+  try { if (sessionStorage.getItem("qg.lembrete.fechado")) return ""; } catch { /* */ }
+  const old = vexAt ? (Date.now() - new Date(vexAt)) / 864e5 : Infinity;
+  if (old < days) return "";
+  return `<div class="demo-banner" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+    <span>🏰 ${vexAt ? `Sua vila foi importada há ${Math.floor(old)} dias.` : "Importe a sua vila"} para a análise incluir construções, defesas e muros.</span>
+    <a class="btn sm primary" href="#/vila">Atualizar vila</a><button class="btn sm ghost" data-act="lembrete-nao">Depois</button></div>`;
 }
 
 // No app Android: pede para liberar a bateria, senão o celular pode segurar as notificações
@@ -158,6 +191,7 @@ async function route() {
     try {
       [me, clans, lastRun] = await Promise.all([api.me(), api.clans().catch(() => []), api.lastRun().catch(() => null)]);
       clans = clans || [];
+      if (me?.tag && vexAt === undefined) api.village(me.tag).then((v) => { vexAt = v?.exported_at || null; }).catch(() => { vexAt = null; });
       if (clans.length < 2) clanSel = clans[0]?.tag || "all";
       else if (clanSel !== "all" && !clans.some((c) => c.tag === clanSel)) clanSel = clans[0].tag; // padrão: principal
     } catch (e) {
@@ -179,7 +213,7 @@ async function route() {
     if (m) {
       try {
         const clan = selectedClan();
-        await fn(view, { params: m.slice(1).map(decodeURIComponent), me, clans, clan, clanTag: clan?.tag || null, lastRun });
+        await fn(view, { params: m.slice(1).map((x) => (x == null ? x : decodeURIComponent(x))), me, clans, clan, clanTag: clan?.tag || null, lastRun });
       } catch (e) {
         console.error(e);
         view.innerHTML = `<div class="card"><b>Não consegui carregar.</b><div class="muted" style="margin-top:6px">${esc(e.message)}</div></div>`;
@@ -203,6 +237,7 @@ document.addEventListener("click", async (e) => {
   if (act === "theme") { toggleTheme(); return; }
   if (act === "refresh") { refreshNow(); return; }
   if (act === "bateria") { window.QGNative?.liberarBateria?.(); return; }
+  if (act === "lembrete-nao") { try { sessionStorage.setItem("qg.lembrete.fechado", "1"); } catch { /* */ } route(); return; }
   if (act === "bateria-nao") { try { localStorage.setItem("qg.bateria", "nao"); } catch { /* */ } route(); return; }
   if (act === "logout") { await api.logout(); me = null; location.hash = "#/"; route(); }
 });
