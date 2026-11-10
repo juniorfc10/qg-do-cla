@@ -1323,4 +1323,6 @@ language sql stable security definer set search_path = public as $$
 $$;
 
 -- vínculo antigo sem token: desativado (o app usa a função "cadastro", que respeita os ajustes)
-revoke execute on function claim_my_village(text) from authenticated;
+do $$ begin
+  if to_regprocedure('claim_my_village(text)') is not null then revoke execute on function claim_my_village(text) from authenticated; end if;
+end $$;
