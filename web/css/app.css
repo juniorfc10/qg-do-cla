@@ -1343,3 +1343,13 @@ th { font-family: var(--font-jogo); font-weight: 400; text-transform: uppercase;
 @media (max-width: 860px) { :root[data-theme="vila"] .card-trofeu::before { width: 54px; height: 58px; top: -24px; right: 8px; } :root[data-theme="vila"] .card-trofeu > .card-h:first-child { padding-right: 70px; } }
 @media (prefers-reduced-motion: reduce) { :root[data-theme="vila"] * { animation: none !important; } }
 :root[data-theme="vila"] .card-trofeu > .card-h:first-child { flex-wrap: nowrap; } :root[data-theme="vila"] .card-trofeu > .card-h .hint { white-space: nowrap; }
+
+/* Tema Vila: painel ocupando a tela inteira e dourado garantido (mesmo com o sistema em modo escuro) */
+:root[data-theme="vila"][data-theme] { --degrade: linear-gradient(180deg, #ffd95a, #f2b822 55%, #d99400); }
+:root[data-theme="guerra"][data-theme] { --degrade: #f2b822; }
+:root[data-theme="vila"][data-theme] .chart .mark { fill: #6ea6ff; }
+:root[data-theme="vila"][data-theme] .clan-switch button.on { color: #1a1203; }
+@media (min-width: 861px) {
+  :root[data-theme="vila"] .main { max-width: none; margin: 40px 34px 150px; }
+  :root[data-theme="vila"] .bottom-nav { width: calc(100% - 68px); }
+}
