@@ -287,6 +287,19 @@ const supabaseBackend = {
     ]);
     return { war: w?.[0] || null, members, attacks };
   },
+  /** Ataques do nosso lado em várias guerras (com nome e CV de quem atacou) */
+  async warAttacksMany(ids) {
+    const out = { members: [], attacks: [] };
+    for (let i = 0; i < ids.length; i += 40) {
+      const lst = `(${ids.slice(i, i + 40).map((x) => `"${String(x).replace(/"/g, '\\"')}"`).join(",")})`;
+      const [m, a] = await Promise.all([
+        rest(`war_members?select=war_id,tag,name,th_level&side=eq.clan&war_id=in.${q(lst)}`),
+        rest(`war_attacks?select=*&side=eq.clan&war_id=in.${q(lst)}`),
+      ]);
+      out.members.push(...(m || [])); out.attacks.push(...(a || []));
+    }
+    return out;
+  },
   warStats({ from, to, types, clan = null }) {
     return rest("rpc/war_player_stats", { method: "POST", body: { p_from: iso(from), p_to: iso(to), p_types: types, p_clan: clan || null } });
   },

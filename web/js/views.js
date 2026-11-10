@@ -880,6 +880,7 @@ export async function reports(view, { clan, clans, clanTag }) {
         <label class="check"><input type="checkbox" id="rtime" checked> Mostrar tempo de ataque</label>
         <label class="check"><input type="checkbox" id="rcur" checked> Só membros atuais no ranking</label>
         <label class="check"><input type="checkbox" id="rcomp" checked> Incluir composição do clã por CV</label>
+        <label class="check"><input type="checkbox" id="rdest" checked> Destaques de ataque: mais rápidos, triplas em CV acima e falhas em CV abaixo</label>
         <button class="btn primary" type="submit">Gerar link público</button>
         <div class="muted" style="font-size:12.5px">O relatório guarda os números de agora. O link continua mostrando os mesmos dados mesmo depois que o clã mudar.</div>
       </form>
@@ -915,7 +916,7 @@ export async function reports(view, { clan, clans, clanTag }) {
         const opts = {
           period: view.querySelector("#rp").value, types,
           showTime: view.querySelector("#rtime").checked, onlyCurrent: view.querySelector("#rcur").checked,
-          composition: view.querySelector("#rcomp").checked,
+          composition: view.querySelector("#rcomp").checked, destaques: view.querySelector("#rdest").checked,
         };
         opts.clanTag = clanTag;
         const data = await buildReportData(clan || (clans.length < 2 ? clans[0] : null), opts, clans);
@@ -962,7 +963,37 @@ async function buildReportData(clan, opts, clans = []) {
       opponent_stars: w.opponent_stars, clan_destruction: w.clan_destruction, opponent_destruction: w.opponent_destruction,
       result: w.result, state: w.state, team_size: w.team_size, cwl_round: w.cwl_round })),
     composition: opts.composition ? thDistribution(pls) : null,
+    destaques: opts.destaques ? await destaquesAtaque(ws, rows, opts) : null,
   };
+}
+
+/** Destaques por ataque: os mais rápidos (triplas), triplas em CV acima e ataques em CV abaixo sem tripla */
+async function destaquesAtaque(ws, rows, opts) {
+  const ids = ws.filter((w) => w.state !== "preparation").map((w) => w.id);
+  if (!ids.length) return { rapidos: [], acima: [], abaixo: [] };
+  const { members, attacks } = await api.warAttacksMany(ids);
+  const warOf = Object.fromEntries(ws.map((w) => [w.id, w]));
+  const nomeOf = {};
+  for (const m of members) nomeOf[m.tag] = m.name;
+  for (const r of rows) nomeOf[r.player_tag] ||= r.name;
+  const atuais = new Set(rows.map((r) => r.player_tag));
+  const ok = (a) => a.attacker_th && a.defender_th && (!opts.onlyCurrent || atuais.has(a.attacker_tag));
+  const item = (a) => ({ tag: a.attacker_tag, nome: nomeOf[a.attacker_tag] || a.attacker_tag, de: a.attacker_th, em: a.defender_th,
+    estrelas: a.stars, destr: a.destruction, tempo: a.duration, vs: warOf[a.war_id]?.opponent_name || "", data: warOf[a.war_id]?.start_time });
+  const porJogador = (lst) => {
+    const g = new Map();
+    for (const a of lst) {
+      const k = a.attacker_tag;
+      if (!g.has(k)) g.set(k, { tag: k, nome: nomeOf[k] || k, ataques: [] });
+      g.get(k).ataques.push(item(a));
+    }
+    return [...g.values()].sort((x, y) => y.ataques.length - x.ataques.length || x.nome.localeCompare(y.nome));
+  };
+  const rapidos = opts.showTime ? attacks.filter((a) => ok(a) && a.stars === 3 && a.duration > 0)
+    .sort((x, y) => x.duration - y.duration).slice(0, 10).map(item) : [];
+  const acima = porJogador(attacks.filter((a) => ok(a) && a.defender_th > a.attacker_th && a.stars === 3));
+  const abaixo = porJogador(attacks.filter((a) => ok(a) && a.defender_th < a.attacker_th && a.stars < 3));
+  return { rapidos, acima, abaixo };
 }
 
 // =====================================================================
@@ -999,6 +1030,7 @@ export async function publicReport(root, slug) {
         <tbody>${d.ranking.map((r, i) => `<tr><td class="r muted">${i + 1}</td>${cols.map(([, , f, cls]) => `<td class="${cls || ""}">${f(r)}</td>`).join("")}</tr>`).join("")}</tbody>
       </table></div>` : empty("Sem ataques no período")}
     </div>
+    ${d.destaques ? destaquesHTML(d.destaques) : ""}
     <div class="grid ${d.composition ? "g2" : ""}">
       ${d.composition ? `<div class="card"><div class="card-h"><h3>Jogadores por CV</h3></div><div id="pthc"></div></div>` : ""}
       <div class="card"><div class="card-h"><h3>Guerras</h3><span class="hint">${(d.wars || []).length}</span></div>
@@ -1012,6 +1044,30 @@ export async function publicReport(root, slug) {
   if (d.composition) {
     barChart(root.querySelector("#pthc"), d.composition.slice().reverse().map((c) => ({ label: `CV${c.th}`, short: String(c.th), value: c.count })));
   }
+}
+
+function destaquesHTML(d) {
+  const estrelas = (n) => `<span class="est">${"★".repeat(n || 0)}<i>${"★".repeat(3 - (n || 0))}</i></span>`;
+  const cv = (a) => `<span class="cvx">CV${a.de} <i>→</i> CV${a.em}</span>`;
+  const grupo = (lst, cls, vazio) => lst.length ? `<div class="list">${lst.map((p) => `
+    <details class="dq-p ${cls}"><summary><div class="grow"><div class="title">${esc(p.nome)}</div>
+      <div class="sub">${Object.entries(p.ataques.reduce((o, a) => { const k = `CV${a.de}→${a.em}`; o[k] = (o[k] || 0) + 1; return o; }, {}))
+        .map(([k, n]) => `${n > 1 ? `${n}× ` : ""}${k}`).join(" · ")} · toque para ver</div></div><b class="dq-n num">${p.ataques.length}</b></summary>
+      <div class="dq-at">${p.ataques.map((a) => `<div>${cv(a)} ${estrelas(a.estrelas)} <span class="muted">${pct(a.destr, 0)} · vs ${esc(a.vs)} · ${date(a.data)}</span></div>`).join("")}</div>
+    </details>`).join("")}</div>` : empty(vazio);
+  return `
+    ${d.rapidos?.length ? `<div class="card">
+      <div class="card-h"><h3>⚡ Triplas mais rápidas</h3><span class="hint">menor tempo para fechar 3 estrelas</span></div>
+      <div class="table-wrap"><table><thead><tr><th class="r">#</th><th>Jogador</th><th>Ataque</th><th class="r">Tempo</th><th>Guerra</th></tr></thead>
+      <tbody>${d.rapidos.map((a, i) => `<tr><td class="r">${i < 3 ? `<span class="medal m${i + 1}">${i + 1}</span>` : `<span class="muted">${i + 1}</span>`}</td>
+        <td><span class="pname">${esc(a.nome)}</span></td><td>${cv(a)}</td><td class="r"><b>${dur(a.tempo)}</b></td>
+        <td class="muted">vs ${esc(a.vs)} · ${date(a.data)}</td></tr>`).join("")}</tbody></table></div></div>` : ""}
+    <div class="grid g2" style="align-items:start">
+      <div class="card"><div class="card-h"><h3>🔥 Triplas em CV acima</h3><span class="hint">atacou CV maior que o seu e fez 3 estrelas</span></div>
+        ${grupo(d.acima || [], "bom", "Ninguém fez tripla em CV acima no período")}</div>
+      <div class="card"><div class="card-h"><h3>⚠️ Sem tripla em CV abaixo</h3><span class="hint">atacou CV menor que o seu e não fez 3 estrelas</span></div>
+        ${grupo(d.abaixo || [], "ruim", "Todos os ataques em CV abaixo foram triplas")}</div>
+    </div>`;
 }
 
 // =====================================================================

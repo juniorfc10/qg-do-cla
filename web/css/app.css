@@ -1688,3 +1688,13 @@ th { font-family: var(--font-jogo); font-weight: 400; text-transform: uppercase;
   .login #bvEntrar { font-size: 17px !important; }
   .login .btn.sm { font-size: 12px; }
 }
+
+/* Relatório: destaques de ataque */
+.est { color: #f2b822; letter-spacing: 1px; white-space: nowrap; } .est i { font-style: normal; color: var(--tinta-3); opacity: .45; }
+.cvx { font-weight: 800; white-space: nowrap; } .cvx i { font-style: normal; color: var(--tinta-3); }
+.dq-p summary { display: flex; align-items: center; gap: 10px; padding: 10px 4px; cursor: pointer; list-style: none; border-bottom: 1px solid var(--borda); }
+.dq-p summary::-webkit-details-marker { display: none; }
+.dq-n { min-width: 34px; height: 34px; display: grid; place-items: center; border-radius: 10px; font-size: 16px; }
+.dq-p.bom .dq-n { background: var(--menta-t); color: var(--menta-i); } .dq-p.ruim .dq-n { background: #f6d5cf; color: #8e2414; }
+.dq-at { display: grid; gap: 6px; padding: 8px 4px 12px; font-size: 13.5px; }
+.dq-p summary .grow { flex: 1; min-width: 0; }
