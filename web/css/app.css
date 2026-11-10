@@ -919,3 +919,118 @@ th { font-family: var(--font-jogo); font-weight: 400; text-transform: uppercase;
   :root[data-theme="clash"] .tool b { font-size: 15px; }
 }
 @media (min-width: 861px) { .filters .select { width: auto; } }
+
+/* =====================================================================
+   Tema "Noite de guerra" — interface limpa e moderna, inspirada no jogo sem copiá-lo.
+   Azul-noite, traços finos, um único destaque (ouro das estrelas). A fonte de jogo fica
+   só nos títulos de página e nos números; o resto é texto simples e legível.
+   ===================================================================== */
+:root[data-theme="guerra"] {
+  color-scheme: dark;
+  --noite: #0e1a2e; --fundo: #0e1a2e; --ceu-1: #0e1a2e; --ceu-2: #0e1a2e; --ceu-3: #0e1a2e;
+  --painel: #15243b; --painel-borda: #26395a;
+  --card: #15243b; --card-2: #1b2d49; --card-3: #24395b; --borda: #26395a; --borda-forte: #3a5078;
+  --tinta: #f4ebd6; --tinta-2: #b9c3d6; --tinta-3: #8292ad;
+  --ouro: #f2b822; --ativo: #f2b822; --ativo-tinta: #1a1203;
+  --acento: #f2b822; --acento-suave: #2c2a1c;
+  --bom: #5fce7a; --bom-suave: #17332a; --ruim: #ff7a63; --ruim-suave: #3b1d22; --alerta: #f2b822; --alerta-suave: #332b14;
+  --sombra: none; --sombra-alta: 0 18px 40px -18px rgb(0 0 0 / .7);
+  --lilas-t: #1b2d49; --lilas-f: #8fa6d8; --lilas-i: #f4ebd6;
+  --menta-t: #1b2d49; --menta-f: #5fce7a; --menta-i: #f4ebd6;
+  --sol-t: #1b2d49;   --sol-f: #f2b822; --sol-i: #f4ebd6;
+  --ceu-t: #1b2d49;   --ceu-f: #6ea6ff; --ceu-i: #f4ebd6;
+  --rosa-t: #33203a;  --rosa-f: #e0569f; --rosa-i: #ffd3e6;
+  --pessego-t: #3a2a1e; --pessego-f: #ff9a62; --pessego-i: #ffd9c2;
+  --grafite-t: #1b2d49; --grafite-f: #8292ad; --grafite-i: #dfe6f2;
+  --estrela: #f2b822; --grid: #26395a; --axis: #3a5078;
+  --borda-jogo: #26395a; --brilho: none; --degrade: #f2b822;
+  --font: "Nunito", "Segoe UI", system-ui, sans-serif;
+}
+:root[data-theme="guerra"] body { background: var(--noite); }
+/* o único enfeite: a silhueta da fortaleza atrás do topo da página */
+:root[data-theme="guerra"] body::before {
+  content: ""; position: absolute; inset: 0 0 auto 0; height: 300px; z-index: -1; pointer-events: none;
+  background: url(../img/cena.svg) center 62% / cover no-repeat; opacity: .55;
+  -webkit-mask-image: linear-gradient(#000 35%, transparent); mask-image: linear-gradient(#000 35%, transparent);
+}
+:root[data-theme="guerra"] :focus-visible { outline: 2px solid var(--ouro); outline-offset: 2px; }
+
+/* títulos: a voz do jogo só aqui e nos números */
+:root[data-theme="guerra"] h1 { background: none; color: var(--tinta); -webkit-text-fill-color: currentColor; text-transform: none; letter-spacing: 0; font-size: 40px; line-height: 1.05; }
+:root[data-theme="guerra"] h2 { letter-spacing: 0; }
+:root[data-theme="guerra"] :is(.card-h h3, .card > h3, .sec-h h4, .guide h3, .tool b, th, .kpi .label, .btn.primary, .preset b, .pod-h) {
+  font-family: var(--font); text-transform: none; letter-spacing: 0;
+}
+:root[data-theme="guerra"] :is(.card-h h3, .card > h3) { font-weight: 800; font-size: 16px; color: var(--tinta); }
+:root[data-theme="guerra"] :is(.card-h h3, .guide h3)::after { display: none; }
+:root[data-theme="guerra"] .sec-h h4 { font-weight: 700; color: var(--tinta-2); font-size: 13px; }
+:root[data-theme="guerra"] .guide h3 { font-weight: 800; color: var(--ouro); }
+:root[data-theme="guerra"] .topbar .sub { color: var(--tinta-2); font-size: 14.5px; font-weight: 600; }
+
+/* superfícies planas com traço fino */
+:root[data-theme="guerra"] .card { background: var(--card); background-image: none; backdrop-filter: none; -webkit-backdrop-filter: none; border: 1px solid var(--borda); border-radius: 14px; box-shadow: none; }
+:root[data-theme="guerra"] :is(a.card, .vlink, .card.tool):hover { border-color: var(--ouro); box-shadow: none; transform: none; }
+:root[data-theme="guerra"] .hero { border-radius: 14px; }
+
+/* indicadores: sem ladrilho colorido; número na fonte de jogo, um fio de cor à esquerda */
+:root[data-theme="guerra"] .kpi { background: var(--card); color: var(--tinta); border: 1px solid var(--borda); border-left: 3px solid var(--c-f); border-radius: 10px; box-shadow: none; padding: 14px 16px; }
+:root[data-theme="guerra"] .kpi:hover { transform: none; }
+:root[data-theme="guerra"] .kpi .label { font-weight: 700; font-size: 13px; color: var(--tinta-2); opacity: 1; }
+:root[data-theme="guerra"] .kpi .value { font-family: var(--font-jogo); font-size: 34px; color: var(--tinta); }
+:root[data-theme="guerra"] .kpi .foot { color: var(--tinta-3); }
+:root[data-theme="guerra"] :is(.gauge .g-v, .remain b, .record .big, .pod-score, .ws-h .num) { font-family: var(--font-jogo); }
+:root[data-theme="guerra"] .gauge .g-fg { stroke: var(--ouro); }
+
+/* botões: o primário é a moeda de ouro — chapado, com uma borda inferior mais escura */
+:root[data-theme="guerra"] .btn { border-radius: 10px; font-weight: 800; box-shadow: none; background: transparent; border: 1px solid var(--borda-forte); color: var(--tinta); }
+:root[data-theme="guerra"] .btn:not(.primary):not(.ghost):not(.danger) { color: var(--tinta); border-color: var(--borda-forte); }
+:root[data-theme="guerra"] .btn:hover { border-color: var(--ouro); filter: none; }
+:root[data-theme="guerra"] .btn.primary { background: var(--ouro); color: var(--ativo-tinta); border: 0; border-bottom: 3px solid #a87708; box-shadow: none; }
+:root[data-theme="guerra"] .btn.primary:hover { background: #ffc93d; }
+:root[data-theme="guerra"] .btn.primary:active { border-bottom-width: 1px; transform: translateY(2px); }
+:root[data-theme="guerra"] .btn.ghost { border-color: transparent; color: var(--tinta-2); }
+:root[data-theme="guerra"] .btn.danger { color: var(--ruim); border-color: color-mix(in srgb, var(--ruim) 45%, transparent); }
+:root[data-theme="guerra"] :is(.seg, .clan-switch) { background: var(--card); border: 1px solid var(--borda); }
+:root[data-theme="guerra"] .seg button.on, :root[data-theme="guerra"] .chip.on, :root[data-theme="guerra"] .preset.on { background: var(--ouro); color: var(--ativo-tinta); border-color: var(--ouro); box-shadow: none; }
+:root[data-theme="guerra"] .clan-switch button.on .muted, :root[data-theme="guerra"] .preset.on small { color: #5a4206; }
+:root[data-theme="guerra"] .chip { background: transparent; border: 1px solid var(--borda-forte); color: var(--tinta-2); }
+:root[data-theme="guerra"] :is(.input, .select) { background: var(--noite); border: 1px solid var(--borda-forte); color: var(--tinta); border-radius: 10px; }
+:root[data-theme="guerra"] :is(.preset, .wslider, .wcheck, .eq, .opp) { background: var(--card-2); border: 1px solid var(--borda); box-shadow: none; }
+
+/* navegação */
+:root[data-theme="guerra"] .side { background: #0b1526; border-right: 1px solid var(--borda); }
+:root[data-theme="guerra"] .brand-mark { background: var(--ouro); color: var(--ativo-tinta); box-shadow: none; border-radius: 12px; }
+:root[data-theme="guerra"] .nav-link { color: var(--tinta-3); border-radius: 12px; }
+:root[data-theme="guerra"] .nav-link.on, :root[data-theme="guerra"] .bottom-nav .nav-link.on { background: var(--acento-suave); color: var(--ouro); box-shadow: inset 0 0 0 1px #6b5514; }
+:root[data-theme="guerra"] .avatar { background: var(--card-3); color: var(--tinta); }
+:root[data-theme="guerra"] .demo-banner { background: var(--alerta-suave); border: 1px solid #6b5514; color: #ffe08a; border-radius: 10px; }
+@media (max-width: 860px) {
+  :root[data-theme="guerra"] h1 { font-size: 30px; }
+  :root[data-theme="guerra"] .bottom-nav { background: #0b1526; border: 1px solid var(--borda-forte); border-radius: 18px; box-shadow: 0 18px 40px -10px rgb(0 0 0 / .8); }
+  :root[data-theme="guerra"] .kpi .value { font-size: 28px; }
+}
+
+/* tabelas e listas */
+:root[data-theme="guerra"] th { font-weight: 700; font-size: 12.5px; color: var(--tinta-3); }
+:root[data-theme="guerra"] th.sorted { color: var(--ouro); }
+:root[data-theme="guerra"] tr.me-row td { background: var(--acento-suave); }
+:root[data-theme="guerra"] .th { font-family: var(--font); font-weight: 800; background: var(--card-3); color: var(--tinta); }
+:root[data-theme="guerra"] .type { background: var(--card-3); color: var(--tinta-2); }
+:root[data-theme="guerra"] .type.cwl { color: var(--ouro); }
+:root[data-theme="guerra"] .chart .mark { fill: #3f5f96; }
+:root[data-theme="guerra"] .chart .mark.hl, :root[data-theme="guerra"] .bar > i { background: var(--ouro); fill: var(--ouro); }
+:root[data-theme="guerra"] .bar.warn > i { background: var(--pessego-f); }
+:root[data-theme="guerra"] .unit.max .bar > i { background: var(--bom); }
+
+/* ferramentas: ícone à esquerda, texto alinhado — lista de atalhos, não vitrine */
+:root[data-theme="guerra"] .tool { grid-template-columns: 44px 1fr; column-gap: 14px; align-items: start; }
+:root[data-theme="guerra"] .tool-ico { grid-row: span 2; background: var(--card-2); border: 1px solid var(--borda); box-shadow: none; border-radius: 10px; }
+:root[data-theme="guerra"] .tool b { font-weight: 800; font-size: 15.5px; color: var(--tinta); }
+:root[data-theme="guerra"] .pod { background: var(--card-2); border: 1px solid var(--borda); box-shadow: none; }
+:root[data-theme="guerra"] .pod-h { background: var(--card-3); color: var(--tinta-2); font-weight: 800; }
+:root[data-theme="guerra"] .pod.p1 { border-color: var(--ouro); }
+:root[data-theme="guerra"] .pod.p1 .pod-h { background: var(--ouro); color: var(--ativo-tinta); }
+:root[data-theme="guerra"] .pod.p2 .pod-h, :root[data-theme="guerra"] .pod.p3 .pod-h { background: var(--card-3); }
+:root[data-theme="guerra"] .pod-hl { background: var(--acento-suave); color: #ffe08a; }
+:root[data-theme="guerra"] .tier { background: var(--card-3); color: var(--tinta-2); }
+:root[data-theme="guerra"] .tier.tS { color: var(--ouro); }
