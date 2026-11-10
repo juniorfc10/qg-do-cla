@@ -225,6 +225,15 @@ async function route() {
       return V.login(root, APP, "Sua sessão expirou. Entre de novo.");
     }
     if (me.member) api.guardarCodigo?.().catch(() => {});
+    // Acesso livre: na primeira abertura, "Entrar" direto ou "Colocar a tag" (opcional)
+    let viu = false; try { viu = !!localStorage.getItem("qg.entrada"); } catch { /* */ }
+    if (me.member && !me.tag && !me.admin && !api.isDemo && !viu && !/^#\/identificar/.test(hash)) {
+      const marcar = () => { try { localStorage.setItem("qg.entrada", "1"); } catch { /* */ } };
+      return V.boasVindas(root, {
+        entrar: () => { marcar(); route(); },
+        tag: () => { marcar(); location.hash = "#/identificar"; },
+      });
+    }
     if (!me.member) {
       // entrou pelo site: precisa escolher a vila e confirmar com o token do jogo
       if (me.registered) return V.identify(root, () => { me = null; route(); });
@@ -232,6 +241,11 @@ async function route() {
     }
   }
 
+  // Informar/trocar a vila a qualquer momento (opcional com acesso livre)
+  if (/^#\/identificar/.test(hash)) {
+    const fim = () => { me = null; location.hash = "#/"; route(); };
+    return V.identify(root, fim, { pular: fim });
+  }
   if (!me.admin && ADMIN_ONLY.test(hash)) { location.hash = "#/"; return; }
   root.innerHTML = shell();
   const view = document.getElementById("view");

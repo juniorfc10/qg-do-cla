@@ -246,6 +246,9 @@ const supabaseBackend = {
     return j;
   },
 
+  async ajustesQG() { return (await rest("qg_ajustes?select=*&id=eq.1").catch(() => null))?.[0] || { exigir_token: true }; },
+  salvarAjustesQG(patch) { return rest("qg_ajustes?id=eq.1", { method: "PATCH", body: { ...patch, updated_at: new Date().toISOString() } }); },
+
   // ---------- dados ----------
   clans() { return rest("clan?select=*&order=position.asc.nullslast,name.asc"); },
   async diag() {

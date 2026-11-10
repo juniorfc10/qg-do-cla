@@ -117,51 +117,97 @@ export const fmtCode = (c) => (c && c.length === 10 ? `${c.slice(0, 5)}-${c.slic
 export const linkOf = (c) => `${location.origin}${location.pathname}#/e/${c}`;
 
 /** Entrada pelo site: obrigatório escolher a vila e provar com o token de API do jogo */
-export async function identify(root, done) {
+let pularAtual = null, pularLigado = false;
+export async function identify(root, done, { pular } = {}) {
   root.innerHTML = spinner();
-  const list = await api.unclaimedPlayers().catch(() => []);
+  const [list, aj] = await Promise.all([api.unclaimedPlayers().catch(() => []), api.ajustesQG?.().catch(() => null)]);
+  const exigir = aj?.exigir_token !== false;
   const byClan = new Map();
   for (const p of list) { const k = p.clan_name || "Clã"; if (!byClan.has(k)) byClan.set(k, []); byClan.get(k).push(p); }
+  const normTag = (t) => { const c = String(t || "").toUpperCase().replace(/O/g, "0").replace(/[^0289PYLQGRJCUV]/g, ""); return c ? "#" + c : ""; };
   const frame = (inner) => `<div class="login"><div class="box" style="max-width:520px">
     <div class="brand"><div class="brand-mark">QG</div><b>QG do Clã</b></div>
     <div class="card stack">${inner}</div>
-    ${/QGdoClaApp/.test(navigator.userAgent) ? "" : `<a class="btn" href="app/qg-do-cla.apk" style="justify-self:center">📥 Baixar o app para Android</a>`}
-</div></div>`;
+    ${pular ? `<button class="btn ghost sm" type="button" id="pular" style="justify-self:center">Entrar sem informar a vila</button>` : ""}
+    ${/QGdoClaApp/.test(navigator.userAgent) ? "" : `<a class="btn" href="app/qg-do-cla.apk" style="justify-self:center">📥 Baixar o app para Android</a>`}</div></div>`;
+  pularAtual = pular;
+  if (!pularLigado) { pularLigado = true; root.addEventListener("click", (e) => { if (e.target.closest("#pular")) pularAtual?.(); }); }
 
-  const pick = () => {
+  const pick = (msg = "") => {
     root.innerHTML = frame(`
-      <div><h2>Quem é você? 👋</h2><div class="muted" style="font-size:13.5px;margin-top:4px">Escolha a sua vila. No próximo passo você confirma com o token do jogo, assim ninguém entra no seu lugar.</div></div>
+      <div><h2>Qual é a sua vila? 👋</h2><div class="muted" style="font-size:13.5px;margin-top:4px">Digite a tag da sua vila ou escolha na lista.${exigir ? " No próximo passo você confirma com o token do jogo, assim ninguém entra no seu lugar." : ""}</div></div>
+      <form id="tagf" class="tag-entrar">
+        <input class="input" id="tg" required autocapitalize="characters" spellcheck="false" autocomplete="off" placeholder="Tag da sua vila, ex.: #2URLQC8V2" aria-label="Tag da sua vila">
+        <button class="btn primary" type="submit">Entrar</button>
+      </form>
+      ${msg ? `<div class="bad-txt" style="font-size:13px">${esc(msg)}</div>` : ""}
+      <div class="sec-h" style="margin:4px 0 0"><b>Ou escolha a sua vila</b></div>
       <input class="input" id="qb" placeholder="Buscar pelo nome da vila" autocomplete="off">
-      <div id="ql" style="max-height:52vh;overflow:auto;margin:0 -6px;padding:0 6px">${[...byClan].map(([c, ps]) => `<div class="sec-h" style="margin:12px 0 4px"><b>${esc(c)}</b></div>` +
-        ps.map((p) => `<button class="who" data-tag="${esc(p.tag)}" data-name="${esc(p.name)}" data-th="${p.th_level}" data-n="${esc(p.name.toLowerCase())}" style="all:unset;box-sizing:border-box;width:100%;display:flex;gap:12px;align-items:center;padding:10px 4px;cursor:pointer;border-bottom:1px solid var(--borda)">
-          ${thImg(p.th_level, 34)}<div class="grow" style="min-width:0"><div class="title">${esc(p.name)}</div><div class="sub">${esc(p.tag)}${p.role ? ` · ${esc(ROLE_LABEL[p.role] || p.role)}` : ""}</div></div><span class="muted">›</span></button>`).join("")).join("") || empty("Nenhuma vila disponível", " Se você entrou no clã agora, espere a próxima atualização ou fale com um admin.")}</div>`);
+      <div id="ql" style="max-height:46vh;overflow:auto;margin:0 -6px;padding:0 6px">${[...byClan].map(([c, ps]) => `<div class="sec-h" style="margin:12px 0 4px"><b>${esc(c)}</b></div>` +
+        ps.map((p) => `<button class="who" data-tag="${esc(p.tag)}" data-name="${esc(p.name)}" data-th="${p.th_level}" data-n="${esc(p.name.toLowerCase())} ${esc(p.tag.toLowerCase())}" style="all:unset;box-sizing:border-box;width:100%;display:flex;gap:12px;align-items:center;padding:10px 8px;border-bottom:1px solid var(--borda);cursor:pointer">
+          ${thImg(p.th_level, 34)}<div class="grow" style="min-width:0"><div class="title">${esc(p.name)}</div><div class="sub">${esc(p.tag)}${p.role ? ` · ${esc(ROLE_LABEL[p.role] || p.role)}` : ""}</div></div><span class="muted">›</span></button>`).join("")).join("")}</div>`);
     root.querySelector("#qb").addEventListener("input", (e) => {
       const t = e.target.value.trim().toLowerCase();
       root.querySelectorAll(".who").forEach((b) => { b.style.display = !t || b.dataset.n.includes(t) ? "flex" : "none"; });
     });
     root.querySelectorAll(".who").forEach((b) => b.addEventListener("click", () => confirmar(b.dataset)));
+    root.querySelector("#tagf").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const tag = normTag(root.querySelector("#tg").value);
+      if (!tag) return pick("Tag inválida. Ela fica no seu perfil no jogo, embaixo do nome (ex.: #2URLQC8V2).");
+      const p = list.find((x) => x.tag === tag);
+      confirmar(p ? { tag, name: p.name, th: p.th_level } : { tag, name: tag, th: "" });
+    });
+  };
+
+  const vincular = async (btn, { tag, name }, token, voltar) => {
+    btn.disabled = true; btn.textContent = exigir ? "Conferindo com o jogo…" : "Entrando…";
+    try { const r = await api.linkTag({ tag, token }); toast(`Bem-vindo, ${r.nome || name}! ⚔️`); done(); }
+    catch (err) { voltar(err.message); }
   };
 
   const confirmar = ({ tag, name, th }, msg = "") => {
-    root.innerHTML = frame(`
-      <div style="display:flex;gap:12px;align-items:center">${thImg(+th, 48)}<div><h2 style="margin:0">${esc(name)}</h2><div class="muted num" style="font-size:13px">${esc(tag)}</div></div></div>
+    const head = `<div style="display:flex;gap:12px;align-items:center">${th ? thImg(+th, 48) : ""}<div><h2 style="margin:0">${esc(name)}</h2><div class="muted num" style="font-size:13px">${esc(tag)}</div></div></div>`;
+    const erro = msg ? `<div class="bad-txt" style="font-size:13px">${esc(msg)}</div>` : "";
+    const back = `<button class="btn ghost sm" type="button" id="back" style="justify-self:center">← Não é essa vila</button>`;
+    if (!exigir) {
+      root.innerHTML = frame(`${head}<div class="muted" style="font-size:13.5px">É você? Ao entrar, o QG liga esta vila ao seu aparelho.</div>
+        <button class="btn primary" id="ok">Entrar como ${esc(name)}</button>${erro}${back}`);
+      root.querySelector("#back").addEventListener("click", () => pick());
+      root.querySelector("#ok").addEventListener("click", (e) => vincular(e.currentTarget, { tag, name }, "", (m) => confirmar({ tag, name, th }, m)));
+      return;
+    }
+    root.innerHTML = frame(`${head}
       <div class="muted" style="font-size:13.5px">Para confirmar que a vila é sua, cole o <b>token de API</b> do jogo:</div>
       <ol class="steps"><li>No jogo, abra <b>Configurações → Mais configurações</b>.</li><li>Em <b>Token de API</b>, toque em <b>Mostrar</b> e copie.</li><li>Cole aqui. O token muda de tempos em tempos: use o que aparece agora.</li></ol>
       <form id="tf" class="stack">
         <input class="input" id="tk" required autocapitalize="none" spellcheck="false" autocomplete="off" placeholder="ex.: abc12def">
         <button class="btn primary" type="submit">Confirmar minha vila</button>
-      </form>
-      ${msg ? `<div class="bad-txt" style="font-size:13px">${esc(msg)}</div>` : ""}
-      <button class="btn ghost sm" type="button" id="back" style="justify-self:center">← Não é essa vila</button>`);
-    root.querySelector("#back").addEventListener("click", pick);
-    root.querySelector("#tf").addEventListener("submit", async (e) => {
+      </form>${erro}${back}`);
+    root.querySelector("#back").addEventListener("click", () => pick());
+    root.querySelector("#tf").addEventListener("submit", (e) => {
       e.preventDefault();
-      const btn = e.target.querySelector("button"); btn.disabled = true; btn.textContent = "Conferindo com o jogo…";
-      try { const r = await api.linkTag({ tag, token: root.querySelector("#tk").value }); toast(`Bem-vindo, ${r.nome || name}! ⚔️`); done(); }
-      catch (err) { confirmar({ tag, name, th }, err.message); }
+      vincular(e.target.querySelector("button"), { tag, name }, root.querySelector("#tk").value, (m) => confirmar({ tag, name, th }, m));
     });
   };
   pick();
+}
+
+/** Abertura com acesso livre: entrar direto ou, se quiser, informar a vila. */
+export function boasVindas(root, { entrar, tag }) {
+  root.innerHTML = `<div class="login boas-vindas"><div class="box" style="max-width:460px">
+    <div class="brand"><div class="brand-mark">QG</div><b>QG do Clã</b></div>
+    <div class="card stack" style="text-align:center">
+      <img src="img/vila/escudo.webp" alt="" style="width:96px;height:96px;object-fit:contain;justify-self:center;margin-top:-6px">
+      <h2 style="margin:0">Bem-vindo ao QG</h2>
+      <div class="muted" style="font-size:14px">Guerras, liga, jogadores e eventos do clã. Se quiser, informe a sua vila para ver os seus heróis e o seu desempenho em destaque.</div>
+      <button class="btn primary" id="bvEntrar" style="font-size:18px;padding:14px">Entrar</button>
+      <button class="btn" id="bvTag">Colocar a tag da minha vila</button>
+    </div>
+    ${/QGdoClaApp/.test(navigator.userAgent) ? "" : `<a class="btn ghost sm" href="app/qg-do-cla.apk" style="justify-self:center">📥 Baixar o app para Android</a>`}
+  </div></div>`;
+  root.querySelector("#bvEntrar").addEventListener("click", entrar);
+  root.querySelector("#bvTag").addEventListener("click", tag);
 }
 
 export function noAccess(root, email) {
@@ -989,7 +1035,7 @@ export async function access(view, { me }) {
   if (!me.admin) { view.innerHTML = empty("Só admins podem gerenciar o acesso"); return; }
   let created = null;
   const draw = async () => {
-    const [list, players, lk] = await Promise.all([api.access(), api.players({ all: false }), api.links().catch(() => [])]);
+    const [list, players, lk, aj] = await Promise.all([api.access(), api.players({ all: false }), api.links().catch(() => []), api.ajustesQG().catch(() => ({ exigir_token: true, acesso_livre: true }))]);
     const links = new Map(); for (const l of lk) if (!links.has(l.email)) links.set(l.email, l.code);
     const pName = new Map(players.map((p) => [p.tag, p.name]));
     const pRole = new Map(players.map((p) => [p.tag, p.role]));
@@ -1002,6 +1048,13 @@ export async function access(view, { me }) {
         ${kpi("Admins", n0(admins), "veem e editam tudo")}
         ${kpi("Membros", n0(list.length - admins), "veem rankings e o básico")}
         ${kpi("Com jogador vinculado", n0(list.filter((a) => a.player_tag).length), "e-mail ligado a uma vila")}
+      </div>
+      <div class="card stack" id="ident">
+        <div class="card-h" style="margin:0"><h3>Identificação</h3><span class="hint">vale para todos na hora</span></div>
+        <label class="toggle-row"><input type="checkbox" id="ajLivre" ${aj.acesso_livre !== false ? "checked" : ""}>
+          <span><b>Acesso livre</b><small class="muted">Quem abre o app entra direto e vê o clã. Informar a vila (tag) fica opcional. Desligado, só entra quem vincular a vila.</small></span></label>
+        <label class="toggle-row"><input type="checkbox" id="ajToken" ${aj.exigir_token !== false ? "checked" : ""}>
+          <span><b>Exigir token do jogo ao vincular a vila</b><small class="muted">Ligado, a pessoa prova que a vila é dela com o token de API do jogo. Desligado, basta digitar a tag ou escolher na lista (qualquer um pode se passar por outro).</small></span></label>
       </div>
       <div class="grid g2" style="align-items:start">
         <form class="card stack" id="nf">
@@ -1044,6 +1097,14 @@ export async function access(view, { me }) {
         }).join("")}</div>
       </div>
     </div>`;
+    const salvarAj = async (patch, el) => {
+      el.disabled = true;
+      try { await api.salvarAjustesQG(patch); toast("Ajuste salvo"); }
+      catch (e) { el.checked = !el.checked; toast("Não salvou: " + e.message); }
+      el.disabled = false;
+    };
+    view.querySelector("#ajLivre").addEventListener("change", (e) => salvarAj({ acesso_livre: e.target.checked }, e.target));
+    view.querySelector("#ajToken").addEventListener("change", (e) => salvarAj({ exigir_token: e.target.checked }, e.target));
 
     let role = "membro";
     view.querySelectorAll("#nr button").forEach((b) => b.addEventListener("click", () => {

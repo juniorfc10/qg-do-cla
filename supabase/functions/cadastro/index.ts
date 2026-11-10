@@ -4,6 +4,7 @@
 //
 // POST { acao: "cadastrar", usuario, senha, tag, token }   -> cria a conta (perfil Membro)
 // POST { acao: "vincular", tag, token }  + Authorization    -> liga a tag à conta já logada
+//   (token dispensado quando qg_ajustes.exigir_token = false)
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
 const CORS = {
@@ -90,7 +91,10 @@ Deno.serve(async (req) => {
 
   const tag = normTag(b.tag);
   if (!tag) return erro("Informe a tag da sua vila (ex.: #QY8R9PVYV)");
-  if (!String(b.token || "").trim()) return erro("Informe o token de API do jogo");
+  // Gestão → Identificação: o admin pode dispensar o token ao vincular a vila (cadastro de conta continua pedindo)
+  const { data: aj } = await admin.from("qg_ajustes").select("exigir_token").eq("id", 1).maybeSingle();
+  const exigirToken = b.acao !== "vincular" || aj?.exigir_token !== false;
+  if (exigirToken && !String(b.token || "").trim()) return erro("Informe o token de API do jogo");
 
   // a vila precisa estar em um dos clãs acompanhados
   const { data: pl } = await admin.from("players").select("tag,name,in_clan,clan_name,role").eq("tag", tag).maybeSingle();
@@ -105,8 +109,10 @@ Deno.serve(async (req) => {
       const email = u?.user?.email;
       if (!email) return erro("Entre na sua conta antes de vincular", 401);
       if (dono && dono.email.toLowerCase() !== email.toLowerCase()) return erro("Essa vila já está vinculada a outra conta");
-      const v = await verificar(tag, b.token);
-      if (!v.ok) return erro("Token inválido para essa tag. Gere um novo no jogo e tente de novo.");
+      if (exigirToken) {
+        const v = await verificar(tag, b.token);
+        if (!v.ok) return erro("Token inválido para essa tag. Gere um novo no jogo e tente de novo.");
+      }
       const { data: acc } = await admin.from("members_access").select("email").eq("email", email).maybeSingle();
       if (!acc) return erro("Sua conta não tem acesso ao app", 403);
       await admin.from("members_access").update({ player_tag: tag, nome: pl.name }).eq("email", email);

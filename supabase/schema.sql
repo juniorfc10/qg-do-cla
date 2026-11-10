@@ -1250,3 +1250,34 @@ begin
 exception when others then
   raise notice 'storage de layouts não configurado: %', sqlerrm;
 end $$;
+
+-- ---------------------------------------------------------------------
+-- Ajustes gerais do QG (uma linha só). exigir_token: ao vincular a vila, pedir o token de API do jogo.
+-- Com false, basta escolher a vila ou digitar a tag (Gestão → Identificação).
+-- ---------------------------------------------------------------------
+create table if not exists qg_ajustes (
+  id            int primary key default 1 check (id = 1),
+  exigir_token  boolean not null default true,
+  acesso_livre  boolean not null default true,
+  updated_at    timestamptz not null default now()
+);
+insert into qg_ajustes (id) values (1) on conflict (id) do nothing;
+alter table qg_ajustes enable row level security;
+drop policy if exists qg_ajustes_ler on qg_ajustes;
+create policy qg_ajustes_ler on qg_ajustes for select to authenticated using (true);
+drop policy if exists qg_ajustes_admin on qg_ajustes;
+create policy qg_ajustes_admin on qg_ajustes for update to authenticated using (is_admin()) with check (is_admin());
+grant select, update on qg_ajustes to authenticated;
+alter table qg_ajustes add column if not exists acesso_livre boolean not null default true;
+
+-- Acesso livre (Gestão → Identificação): com acesso_livre ligado, quem abre o site entra direto como
+-- visitante e vê o clã; vincular a vila (tag) vira opcional. Desligado, volta a exigir a vila vinculada.
+create or replace function is_member() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (
+    select 1 from members_access
+    where lower(email) = lower(coalesce(auth.jwt() ->> 'email', ''))
+      and (player_tag is not null or is_admin or email not like 'm-%@qg-do-cla.app'
+           or coalesce((select acesso_livre from qg_ajustes where id = 1), false))
+  );
+$$;

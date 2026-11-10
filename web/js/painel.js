@@ -84,8 +84,8 @@ function warCard(w, clansByTag) {
 function myVillageCard(p, me) {
   if (!me?.tag) return `<section class="side-card sc-vila">
     <h3>Minha vila</h3>
-    <p class="muted">Ligue a sua vila para ver os seus heróis, troféus e estrelas aqui.</p>
-    <a class="btn primary sm" href="#/conta">Ligar minha vila</a></section>`;
+    <p class="muted">Informe a sua vila para ver os seus heróis, troféus e estrelas aqui.</p>
+    <a class="btn primary sm" href="#/identificar">Colocar a tag da minha vila</a></section>`;
   if (!p) return `<section class="side-card sc-vila"><h3>Minha vila</h3><p class="muted">Sua vila ainda não foi coletada.</p></section>`;
   const heroes = (p.heroes || []).filter((h) => h.max);
   return `<section class="side-card sc-vila">
