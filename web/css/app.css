@@ -838,3 +838,7 @@ th { font-family: var(--font-jogo); font-weight: 400; text-transform: uppercase;
 :root[data-theme="clash"] .input, :root[data-theme="clash"] .select { background: #fffaf0; border: 2px solid var(--borda); color: var(--tinta); }
 :root[data-theme="clash"] .alert.bad { background: #fbdcd3; }
 :root[data-theme="clash"] .side .icon-btn { color: #f3dcb0; }
+
+/* tema escuro: degradê mais fechado, para o texto branco dos botões e do item ativo continuar legível */
+:root[data-theme="dark"] { --degrade: linear-gradient(135deg, #6c63e6, #7a5fe0 55%, #d9488c); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]):not([data-theme="clash"]) { --degrade: linear-gradient(135deg, #6c63e6, #7a5fe0 55%, #d9488c); } }
