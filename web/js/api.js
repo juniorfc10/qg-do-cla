@@ -239,11 +239,47 @@ const supabaseBackend = {
   playerClanLog(tag) { return rest(`player_clan_log?select=*&player_tag=eq.${q(tag)}&order=first_seen.desc`); },
 
   async village(tag) { return (await rest(`village_exports?select=*&player_tag=eq.${q(tag)}`))?.[0] || null; },
-  saveVillage(tag, data) {
+  async saveVillage(tag, data) {
     const exported_at = new Date((data.timestamp ? data.timestamp * 1000 : Date.now())).toISOString();
-    return rest("village_exports?on_conflict=player_tag", { method: "POST", prefer: "resolution=merge-duplicates",
+    const r = await rest("village_exports?on_conflict=player_tag", { method: "POST", prefer: "resolution=merge-duplicates",
       body: { player_tag: tag, data, exported_at, saved_at: new Date().toISOString(), saved_by: mem?.email } });
+    // histórico (fotos do progresso da vila); falhar aqui não atrapalha o salvamento
+    rest("village_history?on_conflict=player_tag,exported_at", { method: "POST", prefer: "resolution=ignore-duplicates",
+      body: { player_tag: tag, data, exported_at } }).catch(() => {});
+    return r;
   },
+  villageHistory(tag) { return rest(`village_history?select=exported_at,data&player_tag=eq.${q(tag)}&order=exported_at.asc&limit=60`); },
+
+  // ---------- análise da conta / planejador / busca de tag ----------
+  async tagLookup(tag) { return (await rest(`tag_lookups?select=*&tag=eq.${q(tag)}`))?.[0] || null; },
+  requestTagLookup(tag) { return rest("rpc/request_tag_lookup", { method: "POST", body: { p_tag: tag } }); },
+  async plan(tag) { return (await rest(`upgrade_plans?select=*&player_tag=eq.${q(tag)}`))?.[0] || null; },
+  savePlan(tag, items) {
+    return rest("upgrade_plans?on_conflict=player_tag", { method: "POST", prefer: "resolution=merge-duplicates",
+      body: { player_tag: tag, items, updated_at: new Date().toISOString(), updated_by: mem?.email } });
+  },
+
+  // ---------- plano de guerra / liga ----------
+  async warPlan(id) { return (await rest(`war_plans?select=*&war_id=eq.${q(id)}`))?.[0] || null; },
+  saveWarPlan(id, plan) {
+    return rest("war_plans?on_conflict=war_id", { method: "POST", prefer: "resolution=merge-duplicates",
+      body: { war_id: id, ...plan, updated_at: new Date().toISOString(), updated_by: mem?.email } });
+  },
+  cwlGroups(clan) { return rest(`cwl_groups?select=*${clan ? `&clan_tag=eq.${q(clan)}` : ""}&order=season.desc&limit=12`); },
+
+  // ---------- guias, taverna, feedback ----------
+  guides() { return rest("guias?select=*&order=ordem.asc.nullslast,titulo.asc"); },
+  saveGuide(g) {
+    return rest("guias?on_conflict=slug", { method: "POST", prefer: "resolution=merge-duplicates",
+      body: { ...g, updated_at: new Date().toISOString(), updated_by: mem?.email } });
+  },
+  deleteGuide(slug) { return rest(`guias?slug=eq.${q(slug)}`, { method: "DELETE" }); },
+  chat() { return rest("chat_msgs?select=id,email,nome,body,created_at&order=created_at.desc&limit=100"); },
+  sendChat(body) { return rest("rpc/chat_send", { method: "POST", body: { p_body: body } }); },
+  deleteChat(id) { return rest(`chat_msgs?id=eq.${q(id)}`, { method: "DELETE" }); },
+  sendFeedback({ tipo, mensagem }) { return rest("rpc/feedback_send", { method: "POST", body: { p_tipo: tipo, p_mensagem: mensagem } }); },
+  feedbackList() { return rest("feedback?select=*&order=created_at.desc&limit=200"); },
+  resolveFeedback(id) { return rest(`feedback?id=eq.${q(id)}`, { method: "PATCH", body: { resolvido: true } }); },
 
   // ---------- eventos ----------
   raids(clan, limit = 12) { return rest(`raid_seasons?select=*&clan_tag=eq.${q(clan)}&order=start_time.desc&limit=${limit}`); },

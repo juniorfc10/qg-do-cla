@@ -319,6 +319,46 @@ export function demoBackend() {
     (!clan || w.clan_tag === clan) && (!types?.length || types.includes(w.war_type)) &&
     (!from || new Date(w.start_time) >= new Date(from)) && (!to || new Date(w.start_time) < new Date(to));
 
+  // estado das ferramentas no modo demonstração
+  const X = {
+    plans: new Map(), warPlans: new Map(), guides: [], feedback: [],
+    chat: [["Lobo Guará", "Bora atacar cedo hoje, galera!"], ["Mestre Kiko", "Já usei os 2 ataques ✅"], ["DonaBete", "Alguém tem dica pra base do #3?"]]
+      .map(([nome, body], i) => ({ id: i + 1, email: `m${i}@demo`, nome, body, created_at: new Date(Date.now() - (3 - i) * 36e5).toISOString() })),
+    cwl() {
+      // grupo de 8 clãs com 7 rodadas: as primeiras encerradas, uma em batalha e o resto na preparação
+      const rr = rng(909), size = 15;
+      const ours = D.players.filter((p) => p.clan_tag === D.clans[0].tag && p.in_clan).slice(0, size);
+      const names = ["Clã Tupã", "Guerreiros do Norte", "Os Brabos", "Legião Lusa", "Dragões BR", "Spartanos", "Vikings BR"];
+      const clans = [{ tag: D.clans[0].tag, name: D.clans[0].name, members: ours.map((p) => ({ tag: p.tag, name: p.name, th: p.th_level })) },
+        ...names.map((n, k) => ({ tag: "#CWL" + k, name: n, members: Array.from({ length: size }, (_, i) => ({ tag: `#O${k}x${i}`, name: `${n.split(" ")[0]} ${i + 1}`, th: Math.max(11, 17 - Math.floor(i / 3) - (k % 3 === 0 ? 1 : 0)) })) }))];
+      const skill = clans.map((c, k) => (k === 0 ? 0.62 : 0.4 + rr() * 0.4));
+      const ids = clans.map((_, i) => i), wars = {};
+      const doneRounds = Math.min(7, Math.max(1, new Date().getDate() - 1));
+      for (let r = 0; r < 7; r++) {
+        const rot = [ids[0], ...ids.slice(1).map((_, i) => ids[1 + ((i + r) % 7)])];
+        for (let k = 0; k < 4; k++) {
+          const a = rot[k], b = rot[7 - k];
+          const state = r < doneRounds - 1 ? "warEnded" : r === doneRounds - 1 ? "inWar" : "preparation";
+          const side = (ci, oi) => {
+            const c = clans[ci], o = clans[oi];
+            const m = c.members.map((x, i) => {
+              const live = state === "warEnded" || (state === "inWar" && rr() < 0.6);
+              const miss = state === "warEnded" && rr() < 0.04;
+              const pw = skill[ci] - (o.members[i].th - x.th) * 0.25 + (rr() - 0.5) * 0.6;
+              const st = pw > 0.7 ? 3 : pw > 0.3 ? 2 : pw > 0 ? 1 : 0;
+              return { tag: x.tag, name: x.name, th: x.th, pos: i + 1, atk: state !== "preparation" && live && !miss ? [{ d: o.members[i].tag, s: st, p: st === 3 ? 100 : 40 + st * 20 + Math.round(rr() * 15), t: 150 }] : [] };
+            });
+            const stars = m.reduce((s, x) => s + (x.atk[0]?.s || 0), 0);
+            return { tag: c.tag, name: c.name, badge: null, stars, destr: +(m.reduce((s, x) => s + (x.atk[0]?.p || 0), 0) / size).toFixed(2), attacks: m.filter((x) => x.atk.length).length, m };
+          };
+          wars[`#W${r}${k}`] = { r: r + 1, state, size, tags: [clans[a].tag, clans[b].tag], a: side(a, b), b: side(b, a) };
+        }
+      }
+      const season = new Date().toISOString().slice(0, 7);
+      return { season, clan_tag: D.clans[0].tag, league: "Crystal League I", state: "inWar", data: { clans, wars, rounds: 7 }, updated_at: new Date().toISOString() };
+    },
+  };
+
   return {
     isDemo: true,
     session: () => ({ email: "voce@exemplo.com" }),
@@ -407,6 +447,25 @@ export function demoBackend() {
     addBonus: async (row) => { const r = { ...row, id: crypto.randomUUID(), created_at: new Date().toISOString(), created_by_email: "voce@exemplo.com" }; bonus.push(r); return delay(r); },
     updateBonus: async (id, patch) => { Object.assign(bonus.find((b) => b.id === id) || {}, patch); return delay(null); },
     deleteBonus: async (id) => { const i = bonus.findIndex((b) => b.id === id); if (i >= 0) bonus.splice(i, 1); return delay(null); },
+
+    // ---------- ferramentas (análise, planejador, plano de guerra, liga, guias, taverna, feedback) ----------
+    tagLookup: async () => delay(null),
+    requestTagLookup: async () => { throw new Error("No modo demonstração não dá para buscar no jogo"); },
+    plan: async (t) => delay(X.plans.get(t) || null),
+    savePlan: async (t, items) => { X.plans.set(t, { player_tag: t, items }); return delay(null); },
+    warPlan: async (id) => delay(X.warPlans.get(id) || null),
+    saveWarPlan: async (id, plan) => { X.warPlans.set(id, { war_id: id, ...plan }); return delay(null); },
+    cwlGroups: async (clan) => delay(clan === D.clans[0].tag || !clan ? [X.cwl()] : []),
+    villageHistory: async () => delay([]),
+    guides: async () => delay(X.guides),
+    saveGuide: async (g) => { const i = X.guides.findIndex((x) => x.slug === g.slug); const row = { ...g, updated_at: new Date().toISOString() }; if (i >= 0) X.guides[i] = row; else X.guides.push(row); return delay(null); },
+    deleteGuide: async (slug) => { X.guides = X.guides.filter((g) => g.slug !== slug); return delay(null); },
+    chat: async () => delay(X.chat.slice().sort((a, b) => b.created_at.localeCompare(a.created_at))),
+    sendChat: async (body) => { X.chat.push({ id: Date.now(), email: "voce@exemplo.com", nome: D.players[0].name, body, created_at: new Date().toISOString() }); return delay(1); },
+    deleteChat: async (id) => { X.chat = X.chat.filter((m) => String(m.id) !== String(id)); return delay(null); },
+    sendFeedback: async (f) => { X.feedback.unshift({ id: crypto.randomUUID(), ...f, nome: "Você", created_at: new Date().toISOString(), resolvido: false }); return delay(null); },
+    feedbackList: async () => delay(X.feedback),
+    resolveFeedback: async (id) => { const f = X.feedback.find((x) => x.id === id); if (f) f.resolvido = true; return delay(null); },
 
     access: () => delay(access),
     addAccess: async (email, admin) => { access.push({ email, is_admin: !!admin, created_at: new Date().toISOString() }); return delay(null); },
