@@ -218,3 +218,27 @@ export async function cwl(view, { clanTag, clans }) {
   };
   draw();
 }
+
+/** Tabela do grupo no estilo do jogo (posição, clã, estrelas, destruição), para mostrar enquanto a Liga está rolando. */
+export function leagueTable(g, ourTag, clanLeague) {
+  if (!g?.data?.clans?.length) return "";
+  const lg = normLeague(g.league) || normLeague(clanLeague);
+  const { table, wars, rounds } = groupStats(g.data, ourTag);
+  const [up, down] = promo(lg);
+  const started = wars.filter((w) => w.state !== "preparation");
+  const round = started.length ? Math.max(...started.map((w) => w.r)) : 1;
+  const over = wars.length && wars.every((w) => w.state === "warEnded");
+  return `<div class="card liga-card">
+    <div class="card-h"><h3>Liga de Clãs · ${esc(ptLeague(lg))}</h3><a class="hint" href="#/cwl">${over ? "Liga encerrada" : `rodada ${round}/${rounds}`} · detalhes →</a></div>
+    <div class="liga-head"><span>Posição</span><span>Clã</span><span>Estrelas</span><span>Destruição</span></div>
+    <div class="liga-rows">${table.map((c) => {
+      const mov = c.pos <= up ? "up" : (table.length === 8 && c.pos > 8 - down ? "down" : "stay");
+      return `<a class="liga-row ${mov} ${c.tag === ourTag ? "nos" : ""}" href="#/cwl">
+        <span class="liga-pos"><i>${mov === "up" ? "▲" : mov === "down" ? "▼" : "–"}</i> ${c.pos}.</span>
+        <span class="liga-nome">${c.badge ? `<img src="${esc(c.badge)}" alt="" onerror="this.remove()">` : ""}<b>${esc(c.name)}</b></span>
+        <span class="liga-num">${n0(c.stars)} <em>★</em></span>
+        <span class="liga-num">${n0(c.destr)}</span></a>`;
+    }).join("")}</div>
+    <div class="muted" style="font-size:12px;margin-top:8px">▲ sobe de liga · ▼ desce · cada vitória soma +10 estrelas. Atualiza a cada coleta.</div>
+  </div>`;
+}

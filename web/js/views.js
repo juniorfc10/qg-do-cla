@@ -6,6 +6,7 @@ import {
 import { barChart, lineChart, stackBar } from "./charts.js";
 import { warSummary, thDistribution, heroPct, troopPct, periodRange, PERIOD_LABEL } from "./stats.js";
 import { renderVillage, parseExport } from "./village.js";
+import { leagueTable } from "./cwl.js";
 
 const ALL_TYPES = ["normal", "friendly", "cwl"];
 const STAR_COLORS = ["var(--ruim)", "var(--sol-t)", "var(--sol-f)"];
@@ -201,10 +202,12 @@ export async function overview(view, { clan, clans, clanTag }) {
   const cwlRank = cwlStats.filter((s) => s.attacks_available > 0)
     .sort((a, b) => b.stars - a.stars || (b.avg_destruction ?? 0) - (a.avg_destruction ?? 0) || (b.avg_stars ?? 0) - (a.avg_stars ?? 0));
 
+  setTimeout(() => ligaAtual(view.querySelector("#ligaAtual"), clanTag || clans[0]?.tag, clans), 0);
   view.innerHTML = `
   <div class="stack">
     ${clan || clans.length < 2 ? clanHero(clan || clans[0], players.length)
       : `<div class="grid g2">${clans.map((c) => clanHero(c, players.filter((p) => p.clan_tag === c.tag).length, true)).join("")}</div>`}
+    <div id="ligaAtual"></div>
     <div class="kpis">
       ${kpi("Membros", n0(players.length), `${dist.length} níveis de CV diferentes`)}
       ${kpi("CV médio", n1(avgTh), `Maior CV${dist[0]?.th ?? "—"} · ${dist[0]?.count ?? 0} jogador(es)`)}
@@ -346,6 +349,7 @@ export async function wars(view, { clanTag, clans }) {
     const triples = stats.reduce((a, s) => a + s.triples, 0), zeros = stats.reduce((a, s) => a + s.zero_stars, 0);
     view.querySelector(".spinner").outerHTML = `
     <div class="stack">
+      <div id="ligaAtual"></div>
       <div class="kpis">
         ${kpi("Guerras", n0(sum.wars), `${sum.wins}V · ${sum.losses}D · ${sum.ties}E`)}
         ${kpi("★ por ataque", n2(sum.avg_stars), `${n0(sum.attacks)} ataques`)}
@@ -371,6 +375,7 @@ export async function wars(view, { clanTag, clans }) {
       </div>
       <div class="card"><div class="card-h"><h3>Guerras do período</h3></div>${warList(ws, !clanTag && clans.length > 1)}</div>
     </div>`;
+    ligaAtual(view.querySelector("#ligaAtual"), clanTag || clans[0]?.tag, clans);
     view.querySelectorAll("th[data-sort]").forEach((el) => el.addEventListener("click", () => {
       const key = el.dataset.sort;
       warState.dir = warState.sort === key ? -warState.dir : key === "name" ? 1 : -1;
@@ -398,6 +403,15 @@ export async function wars(view, { clanTag, clans }) {
     view.querySelector("#cur").addEventListener("change", (e) => { warState.onlyCurrent = e.target.checked; draw(); });
   };
   await draw();
+}
+
+// Tabela da Liga em andamento (mês atual), no topo de Guerras e da Visão geral
+async function ligaAtual(host, tag, clans) {
+  if (!host || !tag) return;
+  const gs = await api.cwlGroups?.(tag).catch(() => []) || [];
+  const mes = new Date().toISOString().slice(0, 7);
+  const g = gs.find((x) => x.season === mes);
+  if (g && host.isConnected) host.innerHTML = leagueTable(g, tag, clans.find((c) => c.tag === tag)?.war_league);
 }
 
 // =====================================================================

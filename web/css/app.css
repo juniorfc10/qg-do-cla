@@ -1353,3 +1353,30 @@ th { font-family: var(--font-jogo); font-weight: 400; text-transform: uppercase;
   :root[data-theme="vila"] .main { max-width: none; margin: 40px 34px 150px; }
   :root[data-theme="vila"] .bottom-nav { width: calc(100% - 68px); }
 }
+
+/* Tabela da Liga em andamento (estilo da tela do jogo) */
+#ligaAtual:empty { display: none; }
+.liga-head, .liga-row { display: grid; grid-template-columns: 74px minmax(0, 1fr) 96px 104px; gap: 10px; align-items: center; padding: 0 14px; }
+.liga-head { font-size: 12px; color: var(--tinta-3); font-weight: 700; margin-bottom: 6px; }
+.liga-head span:nth-child(n+3), .liga-num { text-align: center; }
+.liga-rows { display: grid; gap: 6px; }
+.liga-row { text-decoration: none; color: inherit; min-height: 46px; border-radius: 10px; background: var(--card-2); border: 1px solid var(--borda); }
+.liga-row.up { background: color-mix(in srgb, var(--ceu-f) 22%, var(--card)); }
+.liga-row.down { background: color-mix(in srgb, var(--ruim) 18%, var(--card)); }
+.liga-row.nos { outline: 2px solid var(--estrela); outline-offset: -2px; }
+.liga-pos { font-family: var(--font-jogo, inherit); font-size: 17px; } .liga-pos i { font-style: normal; font-size: 12px; margin-right: 4px; color: var(--tinta-3); }
+.liga-row.up .liga-pos i { color: var(--bom); } .liga-row.down .liga-pos i { color: var(--ruim); }
+.liga-nome { display: flex; align-items: center; gap: 10px; min-width: 0; } .liga-nome img { width: 30px; height: 30px; flex: none; }
+.liga-nome b { font-family: var(--font-jogo, inherit); font-weight: 400; font-size: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.liga-num { font-family: var(--font-jogo, inherit); font-size: 16px; background: rgb(0 0 0 / .45); color: #fff; border-radius: 8px; padding: 5px 6px; }
+.liga-num em { font-style: normal; color: var(--estrela); }
+@media (max-width: 600px) { .liga-head, .liga-row { grid-template-columns: 50px minmax(0, 1fr) 70px 64px; gap: 6px; padding: 0 8px; } .liga-nome b { font-size: 14.5px; } .liga-num { font-size: 14px; } .liga-nome img { width: 24px; height: 24px; } }
+:root[data-theme="vila"] .liga-row { border: 2px solid #060d1a; box-shadow: 0 3px 0 #060d1a, inset 0 2px 0 rgb(190 220 255 / .25); background: linear-gradient(180deg, #7a4a4a, #633a3a); }
+:root[data-theme="vila"] .liga-row.up { background: linear-gradient(180deg, #5f8fd8, #3d68b0); }
+:root[data-theme="vila"] .liga-row.down { background: linear-gradient(180deg, #8a3d3d, #6e2c2c); }
+:root[data-theme="vila"] .liga-nome b { color: #fff; text-shadow: 0 2px 0 #060d1a; -webkit-text-stroke: .6px #060d1a; paint-order: stroke fill; }
+:root[data-theme="vila"] .liga-pos { color: #fff; text-shadow: 0 2px 0 #060d1a; }
+
+/* Tema Vila em tela inteira: a largura do painel segue a tela, sem cortar à direita */
+@media (min-width: 861px) { :root[data-theme="vila"] .main { width: auto; max-width: none; margin: 40px 34px 150px; } }
+@media (max-width: 860px) { :root[data-theme="vila"] .main { width: auto; } }
