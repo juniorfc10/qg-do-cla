@@ -401,6 +401,20 @@ const supabaseBackend = {
   adminNewLink(email) { return rest("rpc/admin_new_link", { method: "POST", body: { p_email: email } }); },
   adminRevokeLinks(email) { return rest("rpc/admin_revoke_links", { method: "POST", body: { p_email: email } }); },
   unclaimedPlayers() { return rest("rpc/unclaimed_players", { method: "POST", body: {} }); },
+  // ---------- layouts do clã ----------
+  layouts() { return rest("layouts?select=*,layout_votos(email)&order=created_at.desc&limit=300"); },
+  createLayout(l) { return rest("rpc/layout_criar", { method: "POST", body: { p_th: l.th, p_tipo: l.tipo, p_titulo: l.titulo, p_link: l.link, p_imagem: l.imagem || null, p_notas: l.notas || null } }); },
+  voteLayout(id) { return rest("rpc/layout_votar", { method: "POST", body: { p_id: id } }); },
+  useLayout(id) { return rest("rpc/layout_usar", { method: "POST", body: { p_id: id } }).catch(() => {}); },
+  deleteLayout(id) { return rest(`layouts?id=eq.${q(id)}`, { method: "DELETE" }); },
+  async uploadLayoutImage(blob) {
+    const t = await token();
+    const nome = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.webp`;
+    const r = await fetch(`${BASE}/storage/v1/object/layouts/${nome}`, { method: "POST", headers: { apikey: ANON, Authorization: `Bearer ${t}`, "Content-Type": blob.type || "image/webp" }, body: blob });
+    if (!r.ok) throw new Error("Não consegui enviar a foto (" + r.status + ")");
+    return `${BASE}/storage/v1/object/public/layouts/${nome}`;
+  },
+  me_email() { return mem?.email || ""; },
   myAccessCode(novo = false) { return rest("rpc/my_access_code", { method: "POST", body: { p_novo: !!novo } }); },
   adminCreateUser({ username, password, isAdmin, nome, playerTag }) {
     return rest("rpc/admin_create_user", { method: "POST", body: { p_username: username, p_password: password, p_is_admin: !!isAdmin, p_nome: nome || null, p_player_tag: playerTag || null } });

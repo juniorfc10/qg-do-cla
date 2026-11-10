@@ -1164,3 +1164,89 @@ begin
   return 'disparado ' || coalesce(ev, 'normal');
 end $$;
 revoke all on function public.qg_coletor_tick() from public, anon, authenticated;
+
+-- =====================================================================
+-- Layouts do clã: cada membro compartilha o link de base do jogo
+-- (https://link.clashofclans.com/...), com CV, tipo, foto opcional e votos.
+-- =====================================================================
+create table if not exists layouts (
+  id           uuid primary key default gen_random_uuid(),
+  th           int not null check (th between 1 and 25),
+  tipo         text not null default 'guerra' check (tipo in ('guerra', 'liga', 'farm', 'trofeus', 'outro')),
+  titulo       text not null check (char_length(titulo) between 1 and 60),
+  link         text not null check (link ~* '^https://link\.clashofclans\.com/'),
+  imagem       text,
+  notas        text check (notas is null or char_length(notas) <= 300),
+  autor_email  text not null,
+  autor_nome   text,
+  usos         int not null default 0,
+  created_at   timestamptz not null default now()
+);
+create index if not exists layouts_th_idx on layouts (th, created_at desc);
+create table if not exists layout_votos (
+  layout_id  uuid not null references layouts (id) on delete cascade,
+  email      text not null,
+  primary key (layout_id, email)
+);
+alter table layouts enable row level security;
+alter table layout_votos enable row level security;
+drop policy if exists "core le" on layouts;
+create policy "core le" on layouts for select to authenticated using (is_member());
+drop policy if exists "core le" on layout_votos;
+create policy "core le" on layout_votos for select to authenticated using (is_member());
+drop policy if exists "apaga proprio layout" on layouts;
+create policy "apaga proprio layout" on layouts for delete to authenticated
+  using (can_lead() or lower(autor_email) = lower(coalesce(auth.jwt() ->> 'email', '')));
+
+create or replace function layout_criar(p_th int, p_tipo text, p_titulo text, p_link text, p_imagem text, p_notas text) returns uuid
+language plpgsql security definer set search_path = public as $$
+declare nid uuid; nm text; em text := auth.jwt() ->> 'email';
+begin
+  if not is_member() then raise exception 'sem acesso'; end if;
+  if btrim(coalesce(p_link, '')) !~* '^https://link\.clashofclans\.com/' then
+    raise exception 'Cole o link copiado no jogo (começa com https://link.clashofclans.com/)';
+  end if;
+  if (select count(*) from layouts where lower(autor_email) = lower(em) and created_at > now() - interval '1 hour') >= 15 then
+    raise exception 'muitos layouts seguidos — tente mais tarde';
+  end if;
+  select coalesce(pl.name, ma.nome, ma.username) into nm from members_access ma left join players pl on pl.tag = ma.player_tag
+    where lower(ma.email) = lower(em);
+  insert into layouts (th, tipo, titulo, link, imagem, notas, autor_email, autor_nome)
+    values (p_th, coalesce(nullif(p_tipo, ''), 'guerra'), left(btrim(p_titulo), 60), btrim(p_link), nullif(p_imagem, ''), nullif(left(btrim(coalesce(p_notas, '')), 300), ''), em, nm)
+    returning id into nid;
+  return nid;
+end $$;
+create or replace function layout_votar(p_id uuid) returns boolean
+language plpgsql security definer set search_path = public as $$
+declare em text := lower(auth.jwt() ->> 'email');
+begin
+  if not is_member() then raise exception 'sem acesso'; end if;
+  if exists (select 1 from layout_votos where layout_id = p_id and email = em) then
+    delete from layout_votos where layout_id = p_id and email = em; return false;
+  end if;
+  insert into layout_votos values (p_id, em); return true;
+end $$;
+create or replace function layout_usar(p_id uuid) returns void
+language sql security definer set search_path = public as $$
+  update layouts set usos = usos + 1 where id = p_id and is_member();
+$$;
+revoke all on function layout_criar(int, text, text, text, text, text) from public, anon;
+revoke all on function layout_votar(uuid) from public, anon;
+revoke all on function layout_usar(uuid) from public, anon;
+grant execute on function layout_criar(int, text, text, text, text, text) to authenticated;
+grant execute on function layout_votar(uuid) to authenticated;
+grant execute on function layout_usar(uuid) to authenticated;
+
+-- fotos dos layouts (pasta pública "layouts" no Storage); se o Storage recusar, o resto continua
+do $$
+begin
+  insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+    values ('layouts', 'layouts', true, 1048576, array['image/webp', 'image/jpeg', 'image/png'])
+    on conflict (id) do update set public = true;
+  execute 'drop policy if exists "qg layouts envia" on storage.objects';
+  execute $p$create policy "qg layouts envia" on storage.objects for insert to authenticated with check (bucket_id = 'layouts' and public.is_member())$p$;
+  execute 'drop policy if exists "qg layouts apaga" on storage.objects';
+  execute $p$create policy "qg layouts apaga" on storage.objects for delete to authenticated using (bucket_id = 'layouts' and (owner = auth.uid() or public.can_lead()))$p$;
+exception when others then
+  raise notice 'storage de layouts não configurado: %', sqlerrm;
+end $$;

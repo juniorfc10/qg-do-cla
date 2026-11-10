@@ -321,7 +321,12 @@ export function demoBackend() {
 
   // estado das ferramentas no modo demonstração
   const X = {
-    plans: new Map(), warPlans: new Map(), policies: new Map(), guides: [], feedback: [],
+    plans: new Map(), warPlans: new Map(), policies: new Map(),
+    layouts: [[17, "guerra", "Anti 3 estrelas — CWL", "Mestre Kiko", 14, 6], [17, "liga", "Base de liga com CC central", "Lobo Guará", 9, 4], [16, "guerra", "Anel de infernos", "DonaBete", 21, 8],
+      [16, "farm", "Farm protege elixir negro", "Barão", 5, 2], [15, "guerra", "Ilha com Águia no meio", "Lulinha", 7, 3], [17, "trofeus", "Push lendária", "PedroTH", 3, 1]]
+      .map(([th, tipo, titulo, autor, usos, votos], i) => ({ id: "lay" + i, th, tipo, titulo, link: "https://link.clashofclans.com/pt?action=OpenLayout&id=TH" + th + "%3AWB%3AAAAAEwAAAAI", imagem: null,
+        notas: i === 0 ? "Testada na última Liga: segurou 2★ em 5 de 7 ataques." : null, autor_email: "m" + i + "@demo", autor_nome: autor, usos, created_at: new Date(Date.now() - i * 864e5).toISOString(),
+        layout_votos: Array.from({ length: votos }, (_, k) => ({ email: "v" + k + "@demo" })) })), guides: [], feedback: [],
     chat: [["Lobo Guará", "Bora atacar cedo hoje, galera!"], ["Mestre Kiko", "Já usei os 2 ataques ✅"], ["DonaBete", "Alguém tem dica pra base do #3?"]]
       .map(([nome, body], i) => ({ id: i + 1, email: `m${i}@demo`, nome, body, created_at: new Date(Date.now() - (3 - i) * 36e5).toISOString() })),
     cwl() {
@@ -466,6 +471,13 @@ export function demoBackend() {
     saveBonusPolicy: async (clan, policy) => { X.policies.set(clan, { clan_tag: clan, policy }); return delay(null); },
     cwlGroups: async (clan) => delay(clan === D.clans[0].tag || !clan ? [X.cwl()] : []),
     villageHistory: async () => delay([]),
+    layouts: async () => delay(X.layouts.slice().sort((a, b) => b.created_at.localeCompare(a.created_at))),
+    createLayout: async (l) => { X.layouts.push({ id: crypto.randomUUID(), ...l, autor_email: "voce@exemplo.com", autor_nome: D.players[0].name, usos: 0, created_at: new Date().toISOString(), layout_votos: [] }); return delay(1); },
+    voteLayout: async (id) => { const l = X.layouts.find((x) => x.id === id); const i = l.layout_votos.findIndex((v) => v.email === "voce@exemplo.com"); if (i >= 0) l.layout_votos.splice(i, 1); else l.layout_votos.push({ email: "voce@exemplo.com" }); return delay(i < 0); },
+    useLayout: async (id) => { const l = X.layouts.find((x) => x.id === id); if (l) l.usos++; return delay(null); },
+    deleteLayout: async (id) => { X.layouts = X.layouts.filter((x) => x.id !== id); return delay(null); },
+    uploadLayoutImage: async (blob) => URL.createObjectURL(blob),
+    me_email: () => "voce@exemplo.com",
     guides: async () => delay(X.guides),
     saveGuide: async (g) => { const i = X.guides.findIndex((x) => x.slug === g.slug); const row = { ...g, updated_at: new Date().toISOString() }; if (i >= 0) X.guides[i] = row; else X.guides.push(row); return delay(null); },
     deleteGuide: async (slug) => { X.guides = X.guides.filter((g) => g.slug !== slug); return delay(null); },

@@ -6,6 +6,7 @@ import * as C from "./conta.js";
 import * as G from "./guerra.js";
 import { cwl } from "./cwl.js";
 import { cwlBonus } from "./cwlbonus.js";
+import { layouts } from "./layouts.js";
 import * as K from "./comunidade.js";
 
 const cfg = window.QG_CONFIG || {};
@@ -17,7 +18,7 @@ const NAV = [
   ["#/guerras", "Guerras", ICONS.war, /^#\/guerra/],
   ["#/jogadores", "Jogadores", ICONS.users, /^#\/jogador/],
   ["#/eventos", "Eventos", ICONS.calendar, /^#\/eventos/],
-  ["#/ferramentas", "Ferramentas", ICONS.tools, /^#\/(ferramentas|analise|planejador|equipamentos|comparar|plano-guerra|debrief|cwl|guias|taverna|feedback|ajustes)/],
+  ["#/ferramentas", "Ferramentas", ICONS.tools, /^#\/(ferramentas|analise|planejador|equipamentos|comparar|plano-guerra|debrief|cwl|layouts|guias|taverna|feedback|ajustes)/],
   ["#/vila", "Minha vila", ICONS.castle, /^#\/vila/],
   ["#/bonus", "Bônus", ICONS.trophy, /^#\/bonus/],
   ["#/relatorios", "Relatórios", ICONS.doc, /^#\/relatorios/],
@@ -57,6 +58,7 @@ const ROUTES = [
   [/^#\/debrief\/(.+)$/, G.debrief],
   [/^#\/cwl$/, cwl],
   [/^#\/cwl-bonus$/, cwlBonus],
+  [/^#\/layouts$/, layouts],
   [/^#\/guias$/, K.guias],
   [/^#\/guias\/(.+)$/, K.guia],
   [/^#\/taverna$/, K.taverna],
