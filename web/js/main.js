@@ -58,7 +58,7 @@ const ROUTES = [
   [/^#\/plano-guerra(?:\/(.+))?$/, G.planoGuerra],
   [/^#\/debrief\/(.+)$/, G.debrief],
   [/^#\/cwl$/, cwl],
-  [/^#\/cwl-bonus$/, cwlBonus],
+  [/^#\/cwl-bonus(?:\/(liga|normal))?$/, cwlBonus],
   [/^#\/layouts$/, layouts],
   [/^#\/guias$/, K.guias],
   [/^#\/guias\/(.+)$/, K.guia],

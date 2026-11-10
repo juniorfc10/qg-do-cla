@@ -19,7 +19,7 @@ const TOOLS = [
   ["#/guias", "📘", "Guias", "Ordem de melhorias, estratégia de CWL e de guerra, tier list de equipamentos."],
   ["#/taverna", "🍺", "Taverna", "Chat do clã dentro do app."],
   ["#/feedback", "💬", "Feedback", "Achou um erro ou tem uma ideia? Manda aqui."],
-  ["#/ajustes", "⚙️", "Ajustes", "Lembrete para atualizar a vila, tema e preferências."],
+  ["#/ajustes", "⚙️", "Ajustes", "Regras de pontuação da Liga e das guerras, lembrete da vila e preferências."],
 ];
 export async function ferramentas(view, { me }) {
   const withTag = (h) => (["#/planejador", "#/equipamentos"].includes(h) ? (me?.tag ? `${h}/${encodeURIComponent(me.tag)}` : "#/analise") : h === "#/comparar" ? `#/comparar/${encodeURIComponent(me?.tag || "-")}/-` : h);
@@ -274,7 +274,15 @@ export async function ajustes(view, { me }) {
   let cur = "semanal"; try { cur = localStorage.getItem(LKEY) || "semanal"; } catch { /* */ }
   const vex = me?.tag ? await api.village(me.tag).catch(() => null) : null;
   view.innerHTML = `<div class="stack">
-    <div class="topbar"><div><h1>Ajustes</h1><div class="sub">Preferências deste aparelho</div></div></div>
+    <div class="topbar"><div><h1>Ajustes</h1><div class="sub">Regras do clã e preferências deste aparelho</div></div></div>
+    <div class="card stack" style="max-width:620px">
+      <div class="card-h"><h3>Regras de pontuação</h3><span class="hint">valem para todo o clã</span></div>
+      <div class="muted" style="font-size:13px">Defina o que pesa mais (aproveitamento, participação, estrelas, triplas, CV acima, ataques perdidos). A Liga e as guerras normais têm regras separadas. ${me?.admin ? "" : "Só líder, colíder e admin mudam; os outros membros só veem."}</div>
+      <div class="regras-btns">
+        <a class="btn primary" href="#/cwl-bonus/liga">🏅 Regras da Liga</a>
+        <a class="btn" href="#/cwl-bonus/normal">⚔️ Regras das guerras normais</a>
+      </div>
+    </div>
     <div class="card stack" style="max-width:620px">
       <div class="card-h"><h3>Lembrete para atualizar a vila</h3></div>
       <div class="muted" style="font-size:13px">Construções, defesas e muros só entram na análise pela exportação da vila (JSON). O app avisa quando a sua estiver velha.</div>

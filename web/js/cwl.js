@@ -1,7 +1,65 @@
 // CWL Intel + CWL Dash (estilo ClashOS): classificação do grupo, estimativa de medalhas, chance de promoção
 // (simulação das rodadas que faltam), fraquezas de cada adversário nos 7 dias e o desempenho do nosso clã.
 import { api } from "./api.js";
-import { esc, n0, n1, n2, pct, th, starsHtml, empty, date } from "./ui.js";
+import { esc, n0, n1, n2, pct, th, starsHtml, empty, date, dur } from "./ui.js";
+import { scoreSeason, politicaPara, nomePolitica } from "./cwlbonus.js";
+
+const spinnerTxt = () => `<div class="card"><div class="muted">Carregando a Liga…</div></div>`;
+
+/** Liga montada só com as nossas guerras da temporada (quando o grupo com os 8 clãs não foi guardado) */
+async function ligaPelasGuerras(box, tag, vazio) {
+  const seasons = await api.cwlSeasons(tag).catch(() => []);
+  if (!seasons.length) { box.innerHTML = vazio(); return; }
+  let season = seasons[0];
+  const draw = async () => {
+    box.innerHTML = spinnerTxt();
+    const [data, saved] = await Promise.all([api.cwlSeason(tag, season), api.bonusPolicy?.(tag).catch(() => null)]);
+    const ws = data.wars.slice().sort((a, b) => (a.cwl_round ?? 0) - (b.cwl_round ?? 0));
+    const fim = ws.filter((w) => w.state === "warEnded");
+    const vit = fim.filter((w) => w.result === "win").length, der = fim.filter((w) => w.result === "lose").length, emp = fim.filter((w) => w.result === "tie").length;
+    const at = data.attacks;
+    const estrelas = ws.reduce((a, w) => a + (w.clan_stars || 0), 0), contra = ws.reduce((a, w) => a + (w.opponent_stars || 0), 0);
+    const aprov = at.length ? (at.reduce((a, x) => a + (x.stars || 0), 0) / (at.length * 3)) * 100 : null;
+    const pol = politicaPara(saved, "liga");
+    const rank = scoreSeason(data, pol);
+    const tempo = {}; for (const a of at) if (a.duration) { (tempo[a.attacker_tag] ||= []).push(a.duration); }
+    const kp = (l, v, f) => `<div class="kpi"><div class="label">${esc(l)}</div><div class="value num">${v}</div><div class="foot">${esc(f)}</div></div>`;
+    const res = { win: ["Vitória", "win"], lose: ["Derrota", "lose"], tie: ["Empate", "tie"] };
+    box.innerHTML = `<div class="stack">
+      <div class="demo-banner" style="margin:0">Liga de ${esc(season)} montada pelas nossas ${ws.length} guerras. A classificação com os 8 clãs do grupo aparece a partir da próxima Liga, quando o coletor guarda o grupo inteiro.</div>
+      ${seasons.length > 1 ? `<select class="select" id="lsea" style="align-self:flex-start;width:auto">${seasons.map((x) => `<option ${x === season ? "selected" : ""}>${esc(x)}</option>`).join("")}</select>` : ""}
+      <div class="kpis">
+        ${kp("Resultado", `${vit}V · ${der}D${emp ? ` · ${emp}E` : ""}`, `${ws.length} de 7 rodadas`)}
+        ${kp("Estrelas", `${n0(estrelas)} ★`, `${n0(contra)} contra`)}
+        ${kp("Aproveitamento", aprov == null ? "—" : `${Math.round(aprov)}%`, `${at.filter((a) => a.stars === 3).length} triplas em ${at.length} ataques`)}
+        ${kp("Destruição média", pct(ws.length ? ws.reduce((a, w) => a + (+w.clan_destruction || 0), 0) / ws.length : null, 1), "por rodada")}
+      </div>
+      <div class="card"><div class="card-h"><h3>Rodadas</h3></div>
+        <div class="hist-wars">${ws.map((w) => { const [rt, rc] = res[w.result] || [w.state === "inWar" ? "Em batalha" : w.state === "preparation" ? "Preparação" : "—", "live"]; return `
+          <a class="hist-war ${w.state === "warEnded" ? rc : "live"}" href="#/guerra/${encodeURIComponent(w.id)}">
+            <span class="hw-r">Rodada ${w.cwl_round ?? "?"} · ${date(w.start_time)}</span><b class="hw-n">vs ${esc(w.opponent_name || "?")}</b>
+            <span class="hw-s num">${n0(w.clan_stars)} × ${n0(w.opponent_stars)}</span><span class="hw-d">${pct(w.clan_destruction, 1)} × ${pct(w.opponent_destruction, 1)}</span>
+            <em class="hw-t">${rt}</em></a>`; }).join("")}</div></div>
+      <div class="card"><div class="card-h"><h3>Jogadores na Liga</h3><span class="hint">regra: ${esc(nomePolitica(pol))}${pol.media ? " (pela média)" : ""}</span></div>
+        ${rank.length ? `<div class="table-wrap"><table>
+          <thead><tr><th class="r">#</th><th class="sticky-col">Jogador</th><th class="r">Pontos</th><th class="r">Aproveit.</th><th class="r">Estrelas</th><th class="r">Triplas</th><th class="r">Ataques</th><th class="r">Perdidos</th><th class="r">Destr. média</th><th class="r">Tempo</th><th class="r">CV acima</th>
+            ${ws.map((w) => `<th class="r">R${w.cwl_round ?? "?"}</th>`).join("")}</tr></thead>
+          <tbody>${rank.map((p, i) => { const t = tempo[p.tag]; return `<tr class="click" data-href="#/jogador/${encodeURIComponent(p.tag)}">
+            <td class="r">${i < 3 ? `<span class="medal m${i + 1}">${i + 1}</span>` : `<span class="muted">${i + 1}</span>`}</td>
+            <td class="sticky-col"><span class="pname">${esc(p.name)}</span> ${th(p.th)}</td>
+            <td class="r"><b>${p.score}</b></td><td class="r">${p.aprov == null ? "—" : Math.round(p.aprov) + "%"}</td><td class="r">${p.stars}★</td><td class="r">${p.triples}</td>
+            <td class="r">${p.attacks}/${p.listed}</td><td class="r ${p.missed ? "bad-txt" : ""}">${p.missed}</td><td class="r">${pct(p.avgDestr, 1)}</td>
+            <td class="r">${t ? dur(t.reduce((a, x) => a + x, 0) / t.length) : "—"}</td><td class="r">${p.upN}</td>
+            ${ws.map((w) => { const r = p.rounds[w.cwl_round]; return `<td class="r">${!r ? `<span class="muted">·</span>` : r.miss ? `<span class="bad-txt">✕</span>` : `<span title="${pct(r.p, 0)}">${"★".repeat(r.s || 0) || "0"}</span>`}</td>`; }).join("")}</tr>`; }).join("")}</tbody>
+        </table></div>
+        <div class="muted" style="font-size:12px;margin-top:8px">· = não foi escalado na rodada · ✕ = escalado e não atacou. A pontuação segue a regra da Liga definida na <a class="hint" href="#/cwl-bonus">Calculadora de bônus</a>.</div>`
+        : empty("Nenhum ataque ainda")}
+      </div></div>`;
+    box.querySelector("#lsea")?.addEventListener("change", (e) => { season = e.target.value; draw(); });
+    box.querySelectorAll("tr[data-href]").forEach((el) => el.addEventListener("click", () => { location.hash = el.dataset.href; }));
+  };
+  draw();
+}
 
 const kpi = (label, value, foot = "") => `<div class="kpi"><div class="label">${esc(label)}</div><div class="value num">${value}</div><div class="foot">${esc(foot)}</div></div>`;
 
@@ -133,7 +191,9 @@ export async function cwl(view, { clanTag, clans }) {
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><a class="btn sm primary" href="#/cwl-bonus">🏅 Calculadora de bônus</a>
       ${groups.length > 1 ? `<select class="select" id="season">${groups.map((x, i) => `<option value="${i}" ${i === si ? "selected" : ""}>${esc(x.season)}</option>`).join("")}</select>` : ""}</div></div>`;
     if (!g) {
-      view.innerHTML = `<div class="stack">${head}<div class="card">${empty("Nenhuma Liga registrada ainda", " Quando a próxima Liga começar (dia 1º de cada mês), o coletor guarda o grupo inteiro: os 8 clãs e todas as guerras.")}</div></div>`;
+      // Sem o grupo (8 clãs) guardado: mostra a Liga pelas nossas próprias guerras
+      view.innerHTML = `<div class="stack">${head}<div id="ligaNossa">${spinnerTxt()}</div></div>`;
+      ligaPelasGuerras(view.querySelector("#ligaNossa"), tagSel, () => `<div class="card">${empty("Nenhuma Liga registrada ainda", " Quando a próxima Liga começar (dia 1º de cada mês), o coletor guarda o grupo inteiro: os 8 clãs e todas as guerras.")}</div>`);
       return;
     }
     const lg = normLeague(g.league) || normLeague(clan?.war_league);

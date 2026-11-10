@@ -6,6 +6,7 @@ import {
 import { barChart, lineChart, stackBar } from "./charts.js";
 import { warSummary, thDistribution, heroPct, troopPct, periodRange, PERIOD_LABEL } from "./stats.js";
 import { renderVillage, parseExport } from "./village.js";
+import { scoreSeason, politicaPara, nomePolitica as PRESETS_NOME } from "./cwlbonus.js";
 import { leagueTable } from "./cwl.js";
 
 const ALL_TYPES = ["normal", "friendly", "cwl"];
@@ -376,12 +377,16 @@ const COLS = [
   ["wars", "Guerras", (s) => n0(s.wars), "r"],
   ["attacks_used", "Ataques", (s) => `${s.attacks_used}<span class="muted">/${s.attacks_available}</span>`, "r"],
   ["missed", "Perdidos", (s) => (s.missed ? `<span class="bad-txt">${s.missed}</span>` : "0"), "r"],
+  ["pontos", "Pontos", (s) => s.pontos == null ? `<span class="muted">—</span>` : `<b class="pts">${n0(s.pontos)}</b>`, "r"],
+  ["aprov", "Aproveit.", (s) => s.aprov == null ? "—" : `${Math.round(s.aprov)}%`, "r"],
   ["avg_stars", "★ média", (s) => `<b>${n2(s.avg_stars)}</b>`, "r"],
   ["avg_destruction", "Destr.", (s) => pct(s.avg_destruction, 1), "r"],
   ["avg_duration", "Tempo", (s) => dur(s.avg_duration), "r"],
   ["triple_rate", "Triplas", (s) => pct(s.triple_rate), "r"],
   ["avg_stars_same_th", "★ mesmo CV", (s) => n2(s.avg_stars_same_th), "r"],
   ["attacks_up", "↑ / = / ↓", (s) => `${s.attacks_up} / ${s.attacks_same} / ${s.attacks_down}`, "r"],
+  ["up3", "3★ em CV ↑", (s) => s.up3 ? `<span class="good-txt"><b>${s.up3}</b></span>` : "0", "r"],
+  ["down_fail", "Sem 3★ em CV ↓", (s) => s.down_fail ? `<span class="bad-txt"><b>${s.down_fail}</b></span>` : "0", "r"],
   ["avg_stars_conceded", "Defesa ★", (s) => n2(s.avg_stars_conceded), "r"],
 ];
 
@@ -391,9 +396,31 @@ export async function wars(view, { clanTag, clans }) {
     view.innerHTML = filtersHtml() + spinner();
     bindFilters();
     if (!warState.types.length) { view.querySelector(".spinner").outerHTML = empty("Escolha ao menos um tipo de guerra"); return; }
-    const [ws, stats] = await Promise.all([api.wars({ from, to, types: warState.types, clan: clanTag }), api.warStats({ from, to, types: warState.types, clan: clanTag })]);
+    const polClan = clanTag || clans[0]?.tag;
+    const [ws, stats, savedPol] = await Promise.all([api.wars({ from, to, types: warState.types, clan: clanTag }),
+      api.warStats({ from, to, types: warState.types, clan: clanTag }), api.bonusPolicy?.(polClan).catch(() => null)]);
     const rows = stats.filter((s) => !warState.onlyCurrent || s.in_clan);
     const sum = warSummary(ws, stats);
+    // índices por ataque + pontuação pela regra do clã (só Liga → regra da Liga; senão → regra das guerras normais)
+    const jogadas = ws.filter((w) => ["inWar", "warEnded"].includes(w.state));
+    const pre = jogadas.length ? await api.warAttacksMany(jogadas.map((w) => w.id)).catch(() => null) : null;
+    const modoPol = warState.types.length === 1 && warState.types[0] === "cwl" ? "liga" : "normal";
+    const pol = politicaPara(savedPol, modoPol);
+    let dq = null;
+    if (pre) {
+      const sc = new Map(scoreSeason({ wars: jogadas, members: pre.members, attacks: pre.attacks }, pol).map((p) => [p.tag, p]));
+      const up3 = {}, dn = {};
+      for (const a of pre.attacks) {
+        if (!a.attacker_th || !a.defender_th) continue;
+        if (a.defender_th > a.attacker_th && a.stars === 3) up3[a.attacker_tag] = (up3[a.attacker_tag] || 0) + 1;
+        if (a.defender_th < a.attacker_th && a.stars < 3) dn[a.attacker_tag] = (dn[a.attacker_tag] || 0) + 1;
+      }
+      for (const r of rows) {
+        const p = sc.get(r.player_tag);
+        r.pontos = p ? p.score : null; r.aprov = p?.aprov ?? null; r.up3 = up3[r.player_tag] || 0; r.down_fail = dn[r.player_tag] || 0;
+      }
+      dq = await destaquesAtaque(jogadas, rows, { showTime: true, onlyCurrent: warState.onlyCurrent }, pre);
+    }
     const k = warState.sort, d = warState.dir;
     rows.sort((a, b) => {
       const x = a[k], y = b[k];
@@ -426,9 +453,11 @@ export async function wars(view, { clanTag, clans }) {
           <thead><tr>${COLS.map(([key, label, , cls]) => `<th class="sortable ${cls || ""} ${k === key ? "sorted" : ""}" data-sort="${key}">${label}${k === key ? (d < 0 ? " ↓" : " ↑") : ""}</th>`).join("")}</tr></thead>
           <tbody>${rows.map((s) => `<tr class="click" data-href="#/jogador/${encodeURIComponent(s.player_tag)}">${COLS.map(([, , f, cls]) => `<td class="${cls || ""}">${f(s)}</td>`).join("")}</tr>`).join("")}</tbody>
         </table></div>
-        <div class="muted" style="font-size:12px;margin-top:10px">↑ / = / ↓: ataques em CV maior, igual ou menor que o seu. Defesa ★: média de estrelas que o inimigo tirou de você.</div>`
+        <div class="muted" style="font-size:12px;margin-top:10px">Pontos: regra ${modoPol === "liga" ? "da Liga" : "das guerras normais"} do clã (${esc(PRESETS_NOME(pol))}${pol.media ? ", pela média" : ""}) · <a class="hint" href="#/cwl-bonus">mudar as regras</a>. Aproveitamento = estrelas feitas ÷ possíveis.
+          ↑ / = / ↓: ataques em CV maior, igual ou menor que o seu. 3★ em CV ↑: triplas em CV maior. Sem 3★ em CV ↓: ataques em CV menor sem tripla. Defesa ★: média de estrelas que o inimigo tirou de você.</div>`
         : empty("Nenhum ataque no período")}
       </div>
+      ${dq ? destaquesHTML(dq) : ""}
       <div class="card"><div class="card-h"><h3>Guerras do período</h3></div>${warList(ws, !clanTag && clans.length > 1)}</div>
     </div>`;
     ligaAtual(view.querySelector("#ligaAtual"), clanTag || clans[0]?.tag, clans);
@@ -968,10 +997,10 @@ async function buildReportData(clan, opts, clans = []) {
 }
 
 /** Destaques por ataque: os mais rápidos (triplas), triplas em CV acima e ataques em CV abaixo sem tripla */
-async function destaquesAtaque(ws, rows, opts) {
+async function destaquesAtaque(ws, rows, opts, pre = null) {
   const ids = ws.filter((w) => w.state !== "preparation").map((w) => w.id);
   if (!ids.length) return { rapidos: [], acima: [], abaixo: [] };
-  const { members, attacks } = await api.warAttacksMany(ids);
+  const { members, attacks } = pre || await api.warAttacksMany(ids);
   const warOf = Object.fromEntries(ws.map((w) => [w.id, w]));
   const nomeOf = {};
   for (const m of members) nomeOf[m.player_tag] = m.name;

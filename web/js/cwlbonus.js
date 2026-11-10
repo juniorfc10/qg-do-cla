@@ -113,6 +113,14 @@ async function copy(text) {
   catch { const t = document.createElement("textarea"); t.value = text; document.body.appendChild(t); t.select(); document.execCommand("copy"); t.remove(); toast("Copiado!"); }
 }
 
+/** Política salva do clã para "liga" ou "normal" (mesma regra da página de Bônus) */
+export const nomePolitica = (pol) => PRESETS[pol?.preset]?.nome || "personalizada";
+export function politicaPara(saved, modo) {
+  const src = saved?.policy || null;
+  if (src?.liga || src?.normal) return fromSaved(src[modo], false);
+  return modo === "liga" ? fromSaved(src, !!src) : fromSaved(null, false);
+}
+
 const st = { season: null, skip: new Set(), sort: "score", dir: -1, showAdv: false, modo: "liga", periodo: "mes" };
 
 const PERIODOS = { mes: "Este mês", "mes-1": "Mês passado", 30: "Últimos 30 dias", 90: "Últimos 90 dias" };
@@ -126,7 +134,9 @@ const periodo = (k) => {
 const fromSaved = (pol, legacy) => pol ? { ...DEFAULT, ...(legacy ? { preset: "custom", media: false } : {}), ...pol,
   w: { ...DEFAULT.w, ...(legacy ? Z : {}), ...(pol.w || {}) } } : { ...DEFAULT, w: { ...DEFAULT.w } };
 
-export async function cwlBonus(view, { clanTag, clans, me }) {
+export async function cwlBonus(view, { clanTag, clans, me, params }) {
+  // vindo de Ajustes (#/cwl-bonus/liga ou /normal): abre a aba certa e rola até as regras
+  if (params?.[0]) { st.modo = params[0]; st.irRegras = true; }
   const tag = clanTag || clans[0]?.tag;
   const clan = clans.find((c) => c.tag === tag);
   const [seasons, saved, groups, mine, hist] = await Promise.all([api.cwlSeasons(tag), api.bonusPolicy?.(tag).catch(() => null),
@@ -164,7 +174,7 @@ export async function cwlBonus(view, { clanTag, clans, me }) {
     const { members, attacks } = ws.length ? await api.warAttacksMany(ws.map((w) => w.id)) : { members: [], attacks: [] };
     data = { wars: ws, members, attacks };
   }
-  if (!ehLiga && !data.wars.length) { view.innerHTML = `<div class="stack">${head}<div class="card">${empty("Nenhuma guerra normal nesse período", " Escolha outro período acima.")}</div></div>`; bindTopo(); return; }
+
   const bonuses = me?.admin ? await api.bonuses({ clan: tag }).catch(() => []) : [];
   const prevSeason = (() => { const [y, m] = st.season.split("-").map(Number); const d = new Date(y, m - 2, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; })();
   const gotPrev = new Set(bonuses.filter((b) => b.status === "enviado" && b.season === prevSeason).map((b) => b.player_tag));
@@ -342,6 +352,7 @@ export async function cwlBonus(view, { clanTag, clans, me }) {
     });
   };
   draw();
+  if (st.irRegras) { st.irRegras = false; setTimeout(() => view.querySelector(".presets")?.closest(".card")?.scrollIntoView({ block: "start", behavior: "smooth" }), 350); }
 }
 
 const nomePeriodo = (k, liga) => {
