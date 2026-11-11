@@ -27,21 +27,25 @@ const W = {
   up: ["Atacando para cima", "Pontos por nível de CV acima do seu", 0, 10, 1],
   destr: ["Destruição %", "Pontos por ataque com 100% (proporcional)", 0, 10, 1],
   miss: ["Ataque perdido", "Penalidade por ataque não usado", -30, 0, 1],
+  zero: ["Guerra sem atacar", "Penalidade por guerra em que foi escalado e não fez nenhum ataque", -50, 0, 1],
+  half: ["Só um dos dois ataques", "Penalidade por guerra normal em que usou só 1 dos 2 ataques (na Liga é 1 ataque só)", -30, 0, 1],
+  late: ["Ataque atrasado", "Penalidade por ataque feito depois do limite de horas do início da batalha", -20, 0, 1],
   dive: ["Ataque de mergulho", "Penalidade por nível de CV abaixo do seu (CV17 atacando CV15). Desligado por padrão", -10, 0, 1],
   mirror: ["Ataque espelhado", "Atacou o mesmo número do mapa (a rota combinada)", 0, 10, 1],
   early: ["Ataque cedo", "Atacou nas primeiras 6 horas da batalha", 0, 10, 1],
 };
-const BASE = ["aprov", "star", "part", "triple", "up", "destr", "miss"];
+const BASE = ["aprov", "star", "part", "triple", "up", "destr", "miss", "zero", "half", "late"];
 const ADV = ["dive", "mirror", "early"];
-const Z = { aprov: 0, part: 0, triple: 0 };
+const Z = { aprov: 0, part: 0, triple: 0, zero: 0, half: 0, late: 0 };
+const PEN = { zero: -10, half: -5, late: -3 };
 export const PRESETS = {
   aproveitamento: { nome: "Aproveitamento em primeiro lugar", sub: "Quem acerta mais pesa mais que quem foi em mais guerras", media: true,
-    w: { aprov: 15, star: 4, part: 2, triple: 3, up: 4, destr: 2, miss: -15, dive: 0, mirror: 2, early: 1 } },
-  desempenho: { nome: "Desempenho em primeiro lugar", sub: "Estrelas e destruição acima de tudo", media: false, w: { ...Z, star: 10, up: 4, destr: 3, miss: -12, dive: 0, mirror: 2, early: 1 } },
-  meritocracia: { nome: "Meritocracia", sub: "Equilibra desempenho, estratégia e disciplina", media: false, w: { ...Z, aprov: 5, star: 8, part: 3, up: 5, destr: 2, miss: -15, dive: -3, mirror: 3, early: 2 } },
-  participacao: { nome: "Participação em primeiro lugar", sub: "Premia presença e contribuição em todas as rodadas", media: false, w: { ...Z, part: 10, star: 6, up: 2, destr: 1, miss: -20, dive: 0, mirror: 1, early: 3 } },
+    w: { aprov: 15, star: 4, part: 2, triple: 3, up: 4, destr: 2, miss: -15, dive: 0, mirror: 2, early: 1, ...PEN } },
+  desempenho: { nome: "Desempenho em primeiro lugar", sub: "Estrelas e destruição acima de tudo", media: false, w: { ...Z, star: 10, up: 4, destr: 3, miss: -12, dive: 0, mirror: 2, early: 1, ...PEN } },
+  meritocracia: { nome: "Meritocracia", sub: "Equilibra desempenho, estratégia e disciplina", media: false, w: { ...Z, aprov: 5, star: 8, part: 3, up: 5, destr: 2, miss: -15, dive: -3, mirror: 3, early: 2, ...PEN } },
+  participacao: { nome: "Participação em primeiro lugar", sub: "Premia presença e contribuição em todas as rodadas", media: false, w: { ...Z, part: 10, star: 6, up: 2, destr: 1, miss: -20, dive: 0, mirror: 1, early: 3, ...PEN } },
 };
-const DEFAULT = { preset: "aproveitamento", w: { ...PRESETS.aproveitamento.w }, media: true, allAttacks: false, perfect: false, skipRecent: false, vagas: 5 };
+const DEFAULT = { preset: "aproveitamento", w: { ...PRESETS.aproveitamento.w }, media: true, lateHours: 20, allAttacks: false, perfect: false, skipRecent: false, vagas: 5 };
 const MODOS = { liga: "Liga", normal: "Guerras normais" };
 
 /** Pontuação de cada jogador na temporada */
@@ -51,7 +55,7 @@ export function scoreSeason({ wars, members, attacks }, policy) {
   const players = new Map();
   const get = (m) => {
     if (!players.has(m.player_tag)) players.set(m.player_tag, { tag: m.player_tag, name: m.name, th: m.th_level, listed: 0, attacks: 0, missed: 0, stars: 0,
-      destr: 0, up: 0, upN: 0, dive: 0, mirror: 0, early: 0, earlyKnown: 0, triples: 0, part: 0, possible: 0, rounds: {} });
+      destr: 0, up: 0, upN: 0, dive: 0, mirror: 0, early: 0, earlyKnown: 0, triples: 0, part: 0, possible: 0, zeroW: 0, halfW: 0, late: 0, rounds: {} });
     const p = players.get(m.player_tag);
     p.name = m.name; p.th = Math.max(p.th || 0, m.th_level || 0);
     return p;
@@ -65,14 +69,22 @@ export function scoreSeason({ wars, members, attacks }, policy) {
     const per = war.war_type === "cwl" ? 1 : (war.attacks_per_member || 2);
     const rk = war.cwl_round ?? war.id;
     if (as.length) p.part++;
-    if (war.state === "warEnded" && as.length < per) { p.missed += per - as.length; if (!as.length) p.rounds[rk] = { miss: true }; }
+    if (war.state === "warEnded" && as.length < per) {
+      p.missed += per - as.length;
+      if (!as.length) { p.rounds[rk] = { miss: true }; p.zeroW++; } else if (per > 1) p.halfW++;
+    }
+    const limite = (+policy.lateHours || 20) * 36e5;
     for (const a of as) {
       p.attacks++; p.stars += a.stars || 0; p.destr += +a.destruction || 0;
       if (a.stars === 3) p.triples++;
       const diff = (a.defender_th || 0) - (a.attacker_th || m.th_level || 0);
       if (diff > 0) { p.up += diff; p.upN++; } else if (diff < 0) p.dive += -diff;
       if (a.defender_pos && a.attacker_pos && a.defender_pos === a.attacker_pos) p.mirror++;
-      if (a.seen_at && war.start_time) { p.earlyKnown++; if (new Date(a.seen_at) - new Date(war.start_time) <= 6 * 36e5) p.early++; }
+      if (a.seen_at && war.start_time) {
+        const dt = new Date(a.seen_at) - new Date(war.start_time);
+        p.earlyKnown++; if (dt <= 6 * 36e5) p.early++;
+        if (dt > limite) p.late++;
+      }
       p.rounds[rk] = { s: a.stars, p: +a.destruction };
     }
   }
@@ -84,7 +96,7 @@ export function scoreSeason({ wars, members, attacks }, policy) {
     const parts = [
       ["Aproveitamento", aprov / 10, w.aprov ?? 0], ["Estrelas", p.stars * f, w.star], ["Participação", p.part, w.part ?? 0], ["Triplas", p.triples * f, w.triple ?? 0],
       ["CV acima", p.up * f, w.up], ["Destruição", (p.destr / 100) * f, w.destr],
-      ["Perdidos", p.missed, w.miss], ["Mergulho", p.dive * f, w.dive], ["Espelho", p.mirror * f, w.mirror], ["Cedo", p.early * f, w.early],
+      ["Perdidos", p.missed, w.miss], ["Guerra sem atacar", p.zeroW, w.zero ?? 0], ["Só 1 de 2 ataques", p.halfW, w.half ?? 0], ["Atrasado", p.late, w.late ?? 0], ["Mergulho", p.dive * f, w.dive], ["Espelho", p.mirror * f, w.mirror], ["Cedo", p.early * f, w.early],
     ].map(([l, q, k]) => ({ l, q, k, pts: q * k })).filter((x) => x.pts);
     p.aprov = p.attacks ? aprov : null;
     const score = Math.round(parts.reduce((s, x) => s + x.pts, 0));
@@ -99,7 +111,7 @@ export function scoreSeason({ wars, members, attacks }, policy) {
 }
 
 const why = (p) => p.parts.map((x) => `${x.l}: ${Number.isInteger(x.q) ? x.q : x.q.toFixed(1)} × ${x.k > 0 ? "+" : ""}${x.k} = ${x.pts > 0 ? "+" : ""}${Math.round(x.pts)}`).join("\n") || "sem pontos";
-const summary = (p) => `${p.stars}★ · ${p.aprov == null ? "—" : Math.round(p.aprov) + "%"} de aproveitamento · ${p.part} guerra${p.part === 1 ? "" : "s"} · ${p.upN} CV acima · ${p.mirror} espelho${p.mirror === 1 ? "" : "s"} · ${p.early} cedo · ${p.triples} tripla${p.triples === 1 ? "" : "s"} · ${p.missed} perdido${p.missed === 1 ? "" : "s"}`;
+const summary = (p) => `${p.stars}★ · ${p.aprov == null ? "—" : Math.round(p.aprov) + "%"} de aproveitamento · ${p.part} guerra${p.part === 1 ? "" : "s"} · ${p.upN} CV acima · ${p.mirror} espelho${p.mirror === 1 ? "" : "s"} · ${p.early} cedo · ${p.triples} tripla${p.triples === 1 ? "" : "s"} · ${p.missed} perdido${p.missed === 1 ? "" : "s"}${p.zeroW ? ` · ${p.zeroW} guerra${p.zeroW === 1 ? "" : "s"} sem atacar` : ""}${p.late ? ` · ${p.late} atrasado${p.late === 1 ? "" : "s"}` : ""}`;
 const highlight = (p, list) => {
   if (p.stars === p.attacks * 3 && p.attacks >= 3) return `100% de aproveitamento: ${p.stars}★ em ${p.attacks} ataques`;
   if (p.mirror === Math.max(...list.map((x) => x.mirror))) return `Maior número de acertos no espelho (${p.mirror})`;
@@ -210,7 +222,7 @@ export async function cwlBonus(view, { clanTag, clans, me, params }) {
       <div class="ws-h"><b>${esc(l)}</b><span class="num ${v < 0 ? "bad-txt" : ""}">${v > 0 ? "+" : ""}${v}</span></div>
       <input type="range" min="${mn}" max="${mx}" step="${sp}" value="${v}" data-w="${k}" ${canEdit ? "" : "disabled"}><small>${esc(d)}</small></div>`; };
     const COLS = [["name", "Membro"], ["th", "CV"], ["listed", "Escalado"], ["score", "Pontuação"], ["aprov", "Aproveit."], ["stars", "Estrelas"], ["triples", "Triplas"], ["avgDestr", "Dest %"], ["upN", "CV acima"],
-      ["mirror", "Espelho"], ["early", "Cedo"], ["missed", "Perdidos"], ["attacks", "Ataques"]];
+      ["mirror", "Espelho"], ["early", "Cedo"], ["missed", "Perdidos"], ["zeroW", "Sem atacar"], ["halfW", "Só 1 de 2"], ["late", "Atrasados"], ["attacks", "Ataques"]];
 
     view.innerHTML = `<div class="stack">
       ${head}
@@ -231,6 +243,7 @@ export async function cwlBonus(view, { clanTag, clans, me, params }) {
         <div class="muted" style="font-size:12.5px;margin:-6px 0 10px">A ${ehLiga ? "Liga" : "guerra normal"} tem regras próprias: mudar aqui não altera ${ehLiga ? "as guerras normais" : "a Liga"}.</div>
         <div class="presets">${Object.entries(PRESETS).map(([k, v]) => `<button class="preset ${k === presetKey ? "on" : ""}" data-p="${k}" ${canEdit ? "" : "disabled"}><b>${esc(v.nome)}</b><small>${esc(v.sub)}</small></button>`).join("")}</div>
         <div class="wgrid">${BASE.map(slider).join("")}</div>
+        <label class="wcheck" style="margin-top:10px"><span><b>Limite para "ataque atrasado"</b><small>Horas depois do início da batalha (a batalha dura 24 h). O horário vem da coleta, com margem de alguns minutos.</small></span><input class="input" type="number" min="1" max="23" value="${+policy.lateHours || 20}" data-late style="width:80px" ${canEdit ? "" : "disabled"}></label>
         <label class="wcheck" style="margin-top:10px"><input type="checkbox" data-f="media" ${policy.media ? "checked" : ""} ${canEdit ? "" : "disabled"}><span><b>Contar pela média, não pelo total</b><small>Estrelas, triplas, destruição e CV acima viram média por guerra jogada × ${ehLiga ? "rodadas" : "guerras"}. Quem não foi escalado numa guerra não perde pontos por isso; só "Participação" conta presença.</small></span></label>
         ${ehLiga ? "" : `<label class="wcheck" style="margin-top:8px"><span><b>Quantos destaques</b><small>Jogadores no pódio e na lista de destaques</small></span><input class="input" type="number" min="1" max="30" value="${slots}" data-vagas style="width:80px" ${canEdit ? "" : "disabled"}></label>`}
         <button class="linkbtn" id="adv">${st.showAdv ? "▾" : "▸"} Pesos de estratégia avançada (espelho, ataque cedo e mergulho)</button>
@@ -279,13 +292,14 @@ export async function cwlBonus(view, { clanTag, clans, me, params }) {
             <td class="r">${th(p.th)}</td><td class="r">${p.listed}</td>
             <td class="r"><b>${p.score}</b> <button class="linkbtn" data-why="${esc(p.tag)}">?</button></td>
             <td class="r">${p.aprov == null ? "—" : `${Math.round(p.aprov)}%`}</td><td class="r">${p.stars}★</td><td class="r">${p.triples}</td><td class="r">${pct(p.avgDestr, 1)}</td><td class="r">${p.upN ? `+${p.upN}` : "0"}</td>
-            <td class="r">${p.mirror}</td><td class="r">${p.earlyKnown ? p.early : "—"}</td><td class="r ${p.missed ? "bad-txt" : ""}">${p.missed}</td><td class="r">${p.attacks}</td></tr>`).join("")}</tbody>
+            <td class="r">${p.mirror}</td><td class="r">${p.earlyKnown ? p.early : "—"}</td><td class="r ${p.missed ? "bad-txt" : ""}">${p.missed}</td><td class="r ${p.zeroW ? "bad-txt" : ""}">${p.zeroW}</td><td class="r ${p.halfW ? "bad-txt" : ""}">${ehLiga ? "—" : p.halfW}</td><td class="r ${p.late ? "bad-txt" : ""}">${p.earlyKnown ? p.late : "—"}</td><td class="r">${p.attacks}</td></tr>`).join("")}</tbody>
         </table></div>
         <div class="muted" style="font-size:12px;margin-top:10px">Escalado = guerras em que foi escalado. Aproveitamento = estrelas feitas ÷ estrelas possíveis nos ataques feitos. CV acima = ataques em CV maior que o seu. Espelho = atacou o mesmo número do mapa. Cedo = atacou nas primeiras 6 horas.</div>
       </div>
     </div>`;
 
     bindTopo();
+    view.querySelector("[data-late]")?.addEventListener("change", (e) => { policy.lateHours = Math.max(1, Math.min(23, +e.target.value || 20)); draw(); });
     view.querySelector("[data-vagas]")?.addEventListener("change", (e) => { policy.vagas = Math.max(1, Math.min(30, +e.target.value || 5)); draw(); });
     view.querySelector("#ss")?.addEventListener("change", (e) => { st.season = e.target.value; st.skip.clear(); cwlBonus(view, { clanTag, clans, me }); });
     view.querySelectorAll("[data-p]").forEach((b) => b.addEventListener("click", () => { policy.w = { ...PRESETS[b.dataset.p].w }; policy.media = !!PRESETS[b.dataset.p].media; policy.preset = b.dataset.p; draw(); }));
@@ -315,7 +329,7 @@ export async function cwlBonus(view, { clanTag, clans, me, params }) {
       const resultado = list.filter((p) => p.attacks || p.missed).map((p) => ({
         tag: p.tag, nome: p.name, cv: p.th, pos: (elig.findIndex((x) => x.tag === p.tag) + 1) || null, pontos: p.score,
         aprov: p.aprov == null ? null : Math.round(p.aprov * 10) / 10, estrelas: p.stars, triplas: p.triples, ataques: p.attacks,
-        guerras: p.part, perdidos: p.missed, destaque: recSet.has(p.tag), fora: p.out || null }));
+        guerras: p.part, perdidos: p.missed, semAtacar: p.zeroW, soUm: p.halfW, atrasados: p.late, destaque: recSet.has(p.tag), fora: p.out || null }));
       try {
         const ws = data.wars.slice().sort((a, b) => (a.cwl_round ?? 0) - (b.cwl_round ?? 0) || String(a.start_time).localeCompare(String(b.start_time)));
         const fim = ws.filter((w) => w.state === "warEnded");
@@ -425,12 +439,13 @@ function abrirPeriodo(h, liga) {
       : `<div class="muted" style="font-size:13px">As guerras deste período não foram guardadas (salvo antes desta função). Salve de novo para incluí-las.</div>`}
     <div class="sec-h"><h4>Ranking pelas regras: ${esc(PRESETS[h.politica?.preset]?.nome || "personalizadas")}${h.politica?.media ? " (pela média)" : ""}</h4></div>
     <div class="table-wrap"><table>
-      <thead><tr><th class="r">#</th><th class="sticky-col">Jogador</th><th class="r">Pontos</th><th class="r">Aproveit.</th><th class="r">Estrelas</th><th class="r">Triplas</th><th class="r">Guerras</th><th class="r">Perdidos</th></tr></thead>
+      <thead><tr><th class="r">#</th><th class="sticky-col">Jogador</th><th class="r">Pontos</th><th class="r">Aproveit.</th><th class="r">Estrelas</th><th class="r">Triplas</th><th class="r">Guerras</th><th class="r">Perdidos</th><th class="r">Sem atacar</th><th class="r">Atrasados</th></tr></thead>
       <tbody>${rank.map((p) => `<tr class="${p.destaque ? "me-row" : ""}">
         <td class="r">${p.pos ? (p.pos <= 3 ? `<span class="medal m${p.pos}">${p.pos}</span>` : p.pos) : `<span class="muted">—</span>`}</td>
         <td class="sticky-col"><span class="pname">${esc(p.nome)}</span> ${th(p.cv)}${p.destaque ? " 🏅" : ""}${p.fora ? ` <span class="muted" style="font-size:11.5px">(${esc(p.fora)})</span>` : ""}</td>
         <td class="r"><b>${p.pontos}</b></td><td class="r">${p.aprov == null ? "—" : Math.round(p.aprov) + "%"}</td><td class="r">${p.estrelas}★</td>
-        <td class="r">${p.triplas}</td><td class="r">${p.guerras}</td><td class="r ${p.perdidos ? "bad-txt" : ""}">${p.perdidos}</td></tr>`).join("")}</tbody>
+        <td class="r">${p.triplas}</td><td class="r">${p.guerras}</td><td class="r ${p.perdidos ? "bad-txt" : ""}">${p.perdidos}</td>
+        <td class="r ${p.semAtacar ? "bad-txt" : ""}">${p.semAtacar ?? "—"}</td><td class="r ${p.atrasados ? "bad-txt" : ""}">${p.atrasados ?? "—"}</td></tr>`).join("")}</tbody>
     </table></div>
   </div>`;
   el.addEventListener("click", (e) => { if (e.target === el || e.target.closest(".icon-btn") || e.target.closest("a")) el.remove(); });
