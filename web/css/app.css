@@ -1737,3 +1737,7 @@ th { font-family: var(--font-jogo); font-weight: 400; text-transform: uppercase;
 :root[data-theme="vila"] .fb-h b { color: #ffe9a8; text-shadow: 0 2px 0 #060d1a; }
 :root[data-theme="vila"] .fb-base { background: rgb(8 16 30 / .55); box-shadow: 0 3px 0 #060d1a; }
 :root[data-theme="vila"] .fb-base b { color: #fff; text-shadow: 0 1px 0 #060d1a; }
+.chips-lista { display: flex; flex-wrap: wrap; gap: 8px; }
+.pchip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 999px; background: var(--card-2); text-decoration: none; color: inherit; font-size: 13px; border: 2px solid transparent; }
+.pchip b { font-size: 12px; color: var(--tinta-2); } .pchip.zero { border-color: #c8321f; }
+:root[data-theme="vila"] .pchip { background: rgb(8 16 30 / .5); box-shadow: 0 2px 0 #060d1a; }

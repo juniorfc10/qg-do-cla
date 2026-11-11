@@ -502,6 +502,52 @@ export async function ligaAtual(host, tag, clans) {
 // =====================================================================
 // Detalhe da guerra
 // =====================================================================
+/** Resumo da guerra: bases que faltam fechar, ataques que sobram, quem ainda não atacou e como estamos defendendo */
+export function resumoGuerra(w, members, attacks) {
+  if (w.state === "preparation") return "";
+  const live = w.state === "inWar";
+  const per = w.war_type === "cwl" ? 1 : (w.attacks_per_member || 2);
+  const nossos = members.filter((m) => m.side === "clan").sort((a, b) => a.map_position - b.map_position);
+  const ops = members.filter((m) => m.side === "opponent").sort((a, b) => a.map_position - b.map_position);
+  const nossosAt = attacks.filter((a) => a.side === "clan"), delesAt = attacks.filter((a) => a.side !== "clan");
+  const best = {}, bestDef = {};
+  for (const a of nossosAt) best[a.defender_tag] = Math.max(best[a.defender_tag] ?? 0, a.stars || 0);
+  for (const a of delesAt) bestDef[a.defender_tag] = Math.max(bestDef[a.defender_tag] ?? 0, a.stars || 0);
+  const abertas = ops.filter((m) => (best[m.player_tag] ?? 0) < 3);
+  const porCv = {}; for (const b of abertas) porCv[b.th_level] = (porCv[b.th_level] || 0) + 1;
+  const usados = nossosAt.length, total = nossos.length * per, sobram = Math.max(0, total - usados);
+  const triplas = nossosAt.filter((a) => a.stars === 3).length;
+  const media = usados ? nossosAt.reduce((a, x) => a + (x.stars || 0), 0) / usados : null;
+  const aprov = usados ? (nossosAt.reduce((a, x) => a + (x.stars || 0), 0) / (usados * 3)) * 100 : null;
+  const potencial = abertas.reduce((a, m) => a + (3 - (best[m.player_tag] ?? 0)), 0);
+  const cont = {}; for (const a of nossosAt) cont[a.attacker_tag] = (cont[a.attacker_tag] || 0) + 1;
+  const faltaAtacar = nossos.filter((m) => (cont[m.player_tag] || 0) < per).map((m) => ({ ...m, resta: per - (cont[m.player_tag] || 0) }));
+  const nossasAbertas = nossos.filter((m) => (bestDef[m.player_tag] ?? 0) < 3).length;
+  const est = (n) => `<span class="fb-est">${"★".repeat(n)}<i>${"★".repeat(3 - n)}</i></span>`;
+  const fimTxt = live ? `termina em ${fmtLeft(new Date(w.end_time) - Date.now())}` : "guerra encerrada";
+  const kp = (l, v, f) => `<div class="kpi"><div class="label">${esc(l)}</div><div class="value num">${v}</div><div class="foot">${f}</div></div>`;
+  return `<div class="stack">
+    <div class="kpis">
+      ${kp("Bases fechadas", `${ops.length - abertas.length}/${ops.length}`, `${abertas.length ? `faltam ${abertas.length} para 3★` : "todas com 3★"}`)}
+      ${kp("Ataques usados", `${usados}/${total}`, `${sobram} sobrando · ${esc(fimTxt)}`)}
+      ${kp("Aproveitamento", aprov == null ? "—" : `${Math.round(aprov)}%`, `${triplas} triplas · ${media == null ? "—" : n2(media)}★ por ataque`)}
+      ${kp("Nossas bases que caíram", `${nossos.length - nossasAbertas}/${nossos.length}`, `levaram 3★ do adversário · ${delesAt.length} ataques deles`)}
+    </div>
+    ${abertas.length ? `<div class="faltam">
+      <div class="fb-h"><div><b class="num">Faltam ${abertas.length} de ${ops.length}</b>
+        <span>bases para fechar com 3★ · ${Object.entries(porCv).sort((a, b) => b[0] - a[0]).map(([cv, n]) => `${n}× CV${cv}`).join(" · ")}</span></div>
+        <div class="fb-at"><b class="num">+${potencial}</b><span>estrelas ainda<br>possíveis</span></div></div>
+      <div class="fb-list">${abertas.map((m) => { const e = best[m.player_tag] ?? 0; return `<span class="fb-base s${e}" title="${esc(m.name || "")}"><b class="num">#${m.map_position}</b><span>CV${m.th_level}</span>${est(e)}</span>`; }).join("")}</div>
+      <div class="fb-nota">#número = posição da base no mapa · estrelas = o melhor que já tiramos dela${live ? ` · <a class="hint" href="#/plano-guerra/${encodeURIComponent(w.id)}">Planejar quem ataca</a>` : ""}</div>
+    </div>` : ""}
+    ${live && faltaAtacar.length ? `<div class="card"><div class="card-h"><h3>Ainda têm ataque</h3><span class="hint">${faltaAtacar.length} jogador(es) · ${sobram} ataque(s)</span></div>
+      <div class="chips-lista">${faltaAtacar.map((m) => `<a class="pchip ${m.resta === per ? "zero" : ""}" href="#/jogador/${encodeURIComponent(m.player_tag)}">
+        <span class="muted num">#${m.map_position}</span> ${esc(m.name)} ${th(m.th_level)} <b>${m.resta === per ? (per > 1 ? `${per} ataques` : "1 ataque") : "1 ataque"}</b></a>`).join("")}</div>
+      <div class="muted" style="font-size:12px;margin-top:8px">Em vermelho: ainda não atacou nenhuma vez.</div></div>` : ""}
+  </div>`;
+}
+const fmtLeft = (ms) => { if (ms <= 0) return "instantes"; const h = Math.floor(ms / 36e5), m = Math.floor((ms % 36e5) / 6e4); return h ? `${h}h ${m}min` : `${m}min`; };
+
 export async function warDetail(view, { params: [id] }) {
   const { war: w, members, attacks } = await api.war(id);
   if (!w) { view.innerHTML = empty("Guerra não encontrada"); return; }
@@ -536,6 +582,7 @@ export async function warDetail(view, { params: [id] }) {
           <div class="muted num" style="font-size:13px">${pct(w.clan_destruction, 2)} × ${pct(w.opponent_destruction, 2)} · ataques ${n0(w.clan_attacks)} × ${n0(w.opponent_attacks)}</div>
         </div>
       </div>
+      ${resumoGuerra(w, members, attacks)}
       <div class="seg"><button class="${tab === "atk" ? "on" : ""}" data-tab="atk">Nossos ataques</button><button class="${tab === "def" ? "on" : ""}" data-tab="def">Defesas</button></div>
       <div class="card"><div class="table-wrap"><table>
       ${tab === "atk" ? `
