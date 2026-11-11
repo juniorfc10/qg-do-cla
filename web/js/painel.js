@@ -57,7 +57,38 @@ function banner(clan, clans, membersOf, current) {
 // ---------------------------------------------------------------------------
 // Cartões de guerra (VS)
 // ---------------------------------------------------------------------------
-function warCard(w, clansByTag) {
+async function basesAbertas(w) {
+  const { members, attacks } = await api.war(w.id);
+  const best = {};
+  for (const a of attacks) if (a.side === "clan") best[a.defender_tag] = Math.max(best[a.defender_tag] ?? 0, a.stars || 0);
+  const ops = members.filter((m) => m.side === "opponent").sort((a, b) => a.map_position - b.map_position);
+  const nossos = members.filter((m) => m.side !== "opponent");
+  const per = w.war_type === "cwl" ? 1 : (w.attacks_per_member || 2);
+  const usados = attacks.filter((a) => a.side === "clan").length;
+  const abertas = ops.filter((m) => (best[m.player_tag] ?? 0) < 3)
+    .map((m) => ({ pos: m.map_position, cv: m.th_level, nome: m.name, estrelas: best[m.player_tag] ?? 0 }));
+  const porCv = {};
+  for (const b of abertas) porCv[b.cv] = (porCv[b.cv] || 0) + 1;
+  return { abertas, total: ops.length, porCv, restantes: Math.max(0, nossos.length * per - usados) };
+}
+
+function faltamHTML(w, f) {
+  if (!f.total) return "";
+  const est = (n) => `<span class="fb-est">${"★".repeat(n)}<i>${"★".repeat(3 - n)}</i></span>`;
+  const resumo = Object.entries(f.porCv).sort((a, b) => b[0] - a[0]).map(([cv, n]) => `${n}× CV${cv}`).join(" · ");
+  return `<div class="faltam ${f.abertas.length ? "" : "ok"}">
+    <div class="fb-h">
+      <div><b class="num">${f.abertas.length ? `Faltam ${f.abertas.length} de ${f.total}` : "Todas fechadas!"}</b>
+        <span>${f.abertas.length ? `bases para fechar com 3★ · ${resumo}` : `as ${f.total} bases já levaram 3 estrelas`}</span></div>
+      <div class="fb-at"><b class="num">${f.restantes}</b><span>ataques nossos<br>ainda disponíveis</span></div>
+    </div>
+    ${f.abertas.length ? `<div class="fb-list">${f.abertas.map((b) => `<span class="fb-base s${b.estrelas}" title="${esc(b.nome || "")}">
+      <b class="num">#${b.pos}</b><span>CV${b.cv}</span>${est(b.estrelas)}</span>`).join("")}</div>
+      <div class="fb-nota">#número = posição da base no mapa da guerra · estrelas = o melhor que já tiramos dela. <a class="hint" href="#/plano-guerra/${encodeURIComponent(w.id)}">Planejar quem ataca</a></div>` : ""}
+  </div>`;
+}
+
+function warCard(w, clansByTag, faltam = null) {
   const live = ["preparation", "inWar"].includes(w.state);
   const cls = live ? "live" : w.result || "tie";
   const word = w.state === "preparation" ? "Preparação" : w.state === "inWar" ? "Em batalha" : { win: "Vitória", lose: "Derrota", tie: "Empate" }[w.result] || "—";
@@ -75,6 +106,7 @@ function warCard(w, clansByTag) {
       <div class="vs-side">${badgeImg(w.opponent_badge, w.opponent_name, "vs-badge")}<b>${esc(w.opponent_name || "?")}</b></div>
     </div>
     <div class="vs-foot"><span class="num">${pct(w.clan_destruction, 1)}</span><em class="vs-word">${esc(word)}</em><span class="num">${pct(w.opponent_destruction, 1)}</span></div>
+    ${faltam?.total ? `<div class="vs-faltam">${faltam.abertas.length ? `Faltam <b>${faltam.abertas.length}</b> bases para 3★ · ${faltam.restantes} ataques restantes` : "Todas as bases fechadas com 3★"}</div>` : ""}
   </a>`;
 }
 
@@ -167,6 +199,9 @@ export async function overview(view, { clan, clans, clanTag, me }) {
     me?.tag ? api.player(me.tag).catch(() => null) : null,
     api.chat().catch(() => []),
   ]);
+  // Guerra em batalha: bases do adversário que ainda não levaram 3 estrelas
+  const emBatalha = wars.find((w) => w.state === "inWar");
+  const faltam = emBatalha ? await basesAbertas(emBatalha).catch(() => null) : null;
   const showClan = !clanTag && clans.length > 1;
   const clansByTag = Object.fromEntries(clans.map((c) => [c.tag, c]));
   const membersOf = (c) => players.filter((p) => p.clan_tag === c.tag).length || (clanTag ? players.length : c.members);
@@ -193,7 +228,8 @@ export async function overview(view, { clan, clans, clanTag, me }) {
 
       <section class="dash-sec">
         <div class="ds-h"><h2>Últimas guerras</h2><a class="hint" href="#/guerras">histórico completo</a></div>
-        ${cards.length ? `<div class="vs-row">${cards.map((w) => warCard(w, clansByTag)).join("")}</div>`
+        ${faltam ? faltamHTML(emBatalha, faltam) : ""}
+        ${cards.length ? `<div class="vs-row">${cards.map((w) => warCard(w, clansByTag, w === emBatalha ? faltam : null)).join("")}</div>`
           : `<div class="card">${empty("Nenhuma guerra registrada ainda", " Elas aparecem aqui conforme o coletor roda.")}</div>`}
       </section>
 
