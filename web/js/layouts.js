@@ -36,7 +36,7 @@ export async function layouts(view, { me }) {
         <div class="field"><label>Link do layout</label><input class="input" name="link" required placeholder="https://link.clashofclans.com/pt?action=OpenLayout&id=…">
           <small>No jogo: Editor de Vila → escolha o layout → botão de compartilhar → "Copiar link".</small></div>
         <div class="lay-form-row">
-          <div class="field"><label>Centro de Vila</label><select class="select" name="th">${Array.from({ length: 18 }, (_, i) => 18 - i).map((t) => `<option value="${t}" ${t === (me?.th || 17) ? "selected" : ""}>CV${t}</option>`).join("")}</select></div>
+          <div class="field"><label>Centro de Vila</label><select class="select" name="th">${Array.from({ length: 19 }, (_, i) => 19 - i).map((t) => `<option value="${t}" ${t === (me?.th || 17) ? "selected" : ""}>CV${t}</option>`).join("")}</select></div>
           <div class="field"><label>Tipo</label><select class="select" name="tipo">${TIPOS.map(([k, l]) => `<option value="${k}">${l}</option>`).join("")}</select></div>
         </div>
         <div class="field"><label>Nome</label><input class="input" name="titulo" required maxlength="60" placeholder="Anti 3 estrelas com Águia no centro"></div>

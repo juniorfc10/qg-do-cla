@@ -98,12 +98,14 @@ export function between(e, from, to) {
   for (const l of e.lv) {
     if (l[0] <= from || l[0] > to) continue;
     out.levels++;
+    if (l[2] == null && l[1] === 19) out.semDado = true; // nível novo do CV19: tempo e custo ainda não publicados
     out.time += l[2] || 0;
     if (e.c === "hero-equipment") { out.ore[0] += l[3] || 0; out.ore[1] += l[4] || 0; out.ore[2] += l[5] || 0; }
     else if (l[4]) out.cost[l[4]] = (out.cost[l[4]] || 0) + (l[3] || 0);
   }
   return out;
 }
+const durU = (u) => `${longDur(u.time)}${u.semDado ? ` <span class="muted" title="Os níveis novos do CV19 ainda não têm tempo e custo oficiais">+ CV19 a confirmar</span>` : ""}`;
 const addCost = (a, b) => { for (const [k, v] of Object.entries(b || {})) a[k] = (a[k] || 0) + v; return a; };
 
 function unitRow(e, level, th) {
@@ -451,7 +453,7 @@ export async function analise(view, { params: [tag], me }) {
         <div class="row"><span class="prio-n num">${i + 1}</span>${unitIcon(u.name, 36)}
           <div class="grow"><div class="title">${esc(nome(u.name))}${u.count ? ` <span class="muted">×${u.count}</span>` : ""} <span class="num muted">${u.locked ? "desbloquear" : `${u.level} → ${u.cap}`}</span></div>
             <div class="sub">${esc(u.why)} · ${esc(u.track)}</div></div>
-          <div style="text-align:right;font-size:12.5px"><div class="num">${u.cat === "equipment" ? `${bigNum(u.ore[0])} br · ${bigNum(u.ore[1])} rel${u.ore[2] ? ` · ${bigNum(u.ore[2])} est` : ""}` : longDur(u.time)}</div></div></div>`).join("")}</div>`
+          <div style="text-align:right;font-size:12.5px"><div class="num">${u.cat === "equipment" ? `${bigNum(u.ore[0])} br · ${bigNum(u.ore[1])} rel${u.ore[2] ? ` · ${bigNum(u.ore[2])} est` : ""}` : durU(u)}</div></div></div>`).join("")}</div>`
         : empty("Nada pendente", " A conta está no máximo do CV atual.")}
     </div>
 
@@ -585,7 +587,7 @@ export async function planner(view, { params: [tag], me }) {
           <div class="chips" id="fc" style="margin-bottom:8px">${[["prio", "Prioridade"], ...CATS.map(([k, l]) => [k, l])].map(([k, l]) => `<button class="chip ${k === fcat ? "on" : ""}" data-c="${k}">${l}</button>`).join("")}</div>
           <div class="list">${candList().slice(0, 40).map((u) => `
             <div class="row">${unitIcon(u.name, 30)}<div class="grow"><div class="title">${esc(nome(u.name))} <span class="num muted">${u.level} → ${u.cap}</span></div>
-              <div class="sub">${esc(CAT_LABEL[u.cat])} · ${u.cat === "equipment" ? `${bigNum(u.ore[0] + u.ore[1] + u.ore[2])} minério` : longDur(u.time)}</div></div>
+              <div class="sub">${esc(CAT_LABEL[u.cat])} · ${u.cat === "equipment" ? `${bigNum(u.ore[0] + u.ore[1] + u.ore[2])} minério` : durU(u)}</div></div>
               <button class="btn sm" data-add="${esc(u.name)}">+ Plano</button></div>`).join("") || empty("Nada pendente aqui")}</div>
         </div>
       </div>

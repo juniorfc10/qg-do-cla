@@ -56,6 +56,7 @@ export const NOMES = {
   "Recall Spell": "Retorno",
   "Revive Spell": "Ressurreição",
   "Totem Spell": "Totem",
+  "Heroic Spell": "Feitiço Heroico",
   "Poison Spell": "Veneno",
   "Earthquake Spell": "Terremoto",
   "Haste Spell": "Aceleração",
@@ -171,7 +172,7 @@ export const NOMES = {
   "Seeking Air Mine": "Mina Aérea Teleguiada", "Skeleton Trap": "Armadilha de Esqueletos", "Tornado Trap": "Armadilha Tornado",
   "Giga Bomb": "Gigabomba", "Helper Hut": "Cabana dos Ajudantes", "B.O.B's Hut": "Cabana do B.O.B",
   "Builder's Apprentice": "Aprendiz de Construtor", "Lab Assistant": "Assistente de Laboratório", "Prospector": "Garimpeiro",
-  "Logger": "Lenhador", "Longshot": "Atirador", "Smasher": "Esmagador",
+  "Logger": "Lenhador", "Longshot": "Atirador", "Smasher": "Esmagador", "Spiky Tower": "Torre Espinhosa", "Firecracker Tower": "Torre de Rojões", "Guardian Shrine": "Santuário dos Guardiões", "Squad Barracks": "Quartel de Esquadrões",
 
   // Construções — vila do construtor
   "Builder Hall": "Casa do Construtor", "Builder Barracks": "Quartel do Construtor", "Star Laboratory": "Laboratório Estelar",
