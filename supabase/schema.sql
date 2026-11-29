@@ -1353,3 +1353,28 @@ drop policy if exists hist_apagar on pontuacao_historico;
 create policy hist_apagar on pontuacao_historico for delete to authenticated using (can_lead());
 grant select, insert, update, delete on pontuacao_historico to authenticated;
 alter table pontuacao_historico add column if not exists detalhe jsonb not null default '{}';  -- {guerras: [...], resumo: {...}}
+
+-- =====================================================================
+-- Ritmo do coletor (repositório público, sem limite de minutos):
+--   guerra em batalha (normal, amistosa ou Liga) ........ a cada 1 min
+--   preparação/início de guerra, Liga, raides, jogos ...... a cada 5 min
+--   resto do tempo ........................................ a cada 10 min
+-- O pg_cron verifica a cada minuto; o tick só dispara quando chegou a hora.
+-- =====================================================================
+create or replace function public.qg_coletor_tick() returns text
+language plpgsql security definer set search_path = public, vault as $$
+declare ev text := qg_evento_ativo(); passo interval; ultimo timestamptz;
+begin
+  if not exists (select 1 from vault.secrets where name = 'github_token') then return 'sem token'; end if;
+  if exists (select 1 from wars w where w.state = 'inWar' and w.end_time > now()) then ev := 'batalha'; end if;
+  passo := case when ev = 'batalha' then interval '1 minute'
+                when ev is not null then interval '5 minutes'
+                else interval '10 minutes' end;
+  -- conta também as coletas que vieram do agendamento reserva do GitHub e do botão do app
+  select greatest((select max(at) from coletor_disparos), (select max(started_at) from collector_runs)) into ultimo;
+  if ultimo is not null and ultimo > now() - passo + interval '15 seconds' then return 'cedo'; end if;
+  perform qg_disparar_coletor(coalesce(ev, 'agenda'));
+  return 'disparado ' || coalesce(ev, 'normal');
+end $$;
+revoke all on function public.qg_coletor_tick() from public, anon, authenticated;
+select cron.schedule('qg-coletor', '* * * * *', $$select public.qg_coletor_tick()$$);
