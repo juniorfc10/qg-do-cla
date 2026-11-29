@@ -1378,3 +1378,89 @@ begin
 end $$;
 revoke all on function public.qg_coletor_tick() from public, anon, authenticated;
 select cron.schedule('qg-coletor', '* * * * *', $$select public.qg_coletor_tick()$$);
+
+-- =====================================================================
+-- Avisos automáticos (o app Android confere a tabela avisos a cada ~15 min e notifica):
+--   guerra terminou (resultado), Liga começou, rodada da Liga terminou,
+--   raides começaram/terminaram, Jogos do Clã começaram/acabando.
+-- Os tipos automáticos não aparecem como cartões na página Eventos.
+-- =====================================================================
+alter table avisos drop constraint if exists avisos_tipo_check;
+alter table avisos add constraint avisos_tipo_check check (tipo in ('evento','loja','gratis','aviso','guerra','liga','raide','jogos'));
+alter table avisos add column if not exists clan_tag text;
+
+create or replace function qg_aviso_auto(p_tipo text, p_titulo text, p_desc text, p_link text, p_clan text, p_horas int default 12)
+returns void language sql security definer set search_path = public as $$
+  insert into avisos (tipo, titulo, descricao, link, clan_tag, starts_at, ends_at)
+  values (p_tipo, p_titulo, p_desc, p_link, p_clan, now(), now() + make_interval(hours => p_horas));
+$$;
+revoke all on function qg_aviso_auto(text, text, text, text, text, int) from public, anon, authenticated;
+
+create or replace function qg_fmt(n numeric) returns text language sql immutable as $$
+  select replace(to_char(coalesce(n, 0), 'FM999G999G999'), ',', '.')
+$$;
+
+create or replace function wars_aviso_trg() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare cla text := coalesce(new.clan_name, (select name from clan where tag = new.clan_tag), 'Nosso clã');
+        res text; ico text; liga boolean := new.war_type = 'cwl';
+begin
+  -- guerra terminou (só as recentes: a primeira coleta de guerras antigas não notifica)
+  if tg_op = 'UPDATE' and new.state = 'warEnded' and old.state is distinct from 'warEnded'
+     and coalesce(new.end_time, now()) > now() - interval '6 hours' then
+    res := case new.result when 'win' then 'Vitória' when 'lose' then 'Derrota' when 'tie' then 'Empate' else 'Fim da guerra' end;
+    ico := case new.result when 'win' then '🏆' when 'lose' then '💀' else '🤝' end;
+    perform qg_aviso_auto(case when liga then 'liga' else 'guerra' end,
+      ico || ' ' || res || '! ' || cla || ' ' || coalesce(new.clan_stars, 0) || ' × ' || coalesce(new.opponent_stars, 0)
+        || coalesce(' contra ' || new.opponent_name, ''),
+      case when liga then 'Liga · rodada ' || coalesce(new.cwl_round::text, '?') || ' · ' else '' end
+        || coalesce(replace(to_char(new.clan_destruction, 'FM990D0'), '.', ','), '0') || '% × '
+        || coalesce(replace(to_char(new.opponent_destruction, 'FM990D0'), '.', ','), '0') || '% · '
+        || coalesce(new.team_size, 0) || '×' || coalesce(new.team_size, 0) || '. Toque para ver os ataques.',
+      '#/guerra/' || new.id, new.clan_tag);
+  end if;
+  -- Liga começou: primeira guerra da temporada para este clã
+  if tg_op = 'INSERT' and liga and coalesce(new.start_time, now()) > now() - interval '1 day'
+     and not exists (select 1 from wars w where w.war_type = 'cwl' and w.cwl_season = new.cwl_season
+                     and w.clan_tag = new.clan_tag and w.id <> new.id) then
+    perform qg_aviso_auto('liga', '🏆 A Liga de Clãs começou! ' || cla,
+      'Temporada ' || coalesce(new.cwl_season, '') || ': 7 rodadas, 1 ataque por guerreiro escalado. Capricha na mira! ⚔️',
+      '#/cwl', new.clan_tag, 24);
+  end if;
+  return new;
+end $$;
+drop trigger if exists wars_aviso on wars;
+create trigger wars_aviso after insert or update of state on wars for each row execute function wars_aviso_trg();
+
+create or replace function raids_aviso_trg() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare cla text := coalesce((select name from clan where tag = new.clan_tag), 'Nosso clã');
+begin
+  if new.state = 'ongoing' and (tg_op = 'INSERT' or old.state is distinct from 'ongoing')
+     and new.start_time > now() - interval '12 hours' then
+    perform qg_aviso_auto('raide', '🏰 Raides começaram! ' || cla,
+      'Fim de semana de ataques à capital: use os seus 5 ataques (6 com o bônus) até segunda.', '#/eventos', new.clan_tag, 24);
+  elsif tg_op = 'UPDATE' and new.state = 'ended' and old.state is distinct from 'ended'
+     and coalesce(new.end_time, now()) > now() - interval '12 hours' then
+    perform qg_aviso_auto('raide', '🏰 Raides encerrados · ' || cla,
+      qg_fmt(new.capital_total_loot) || ' de ouro da capital · ' || coalesce(new.total_attacks, 0) || ' ataques · '
+        || coalesce(new.raids_completed, 0) || ' capitais completas · ' || qg_fmt(coalesce(new.offensive_reward, 0) + coalesce(new.defensive_reward, 0))
+        || ' medalhas. Toque para ver quem atacou.', '#/eventos', new.clan_tag, 24);
+  end if;
+  return new;
+end $$;
+drop trigger if exists raids_aviso on raid_seasons;
+create trigger raids_aviso after insert or update of state on raid_seasons for each row execute function raids_aviso_trg();
+
+-- Jogos do Clã: começam no dia 22 (05:00 UTC) e acabam no dia 28 (09:00 UTC)
+create or replace function qg_aviso_jogos(p_qual text) returns void
+language sql security definer set search_path = public as $$
+  select qg_aviso_auto('jogos',
+    case p_qual when 'inicio' then '🎮 Os Jogos do Clã começaram!' else '⏳ Jogos do Clã: últimas horas!' end,
+    case p_qual when 'inicio' then 'Faça as tarefas e ajude o clã a liberar as recompensas da loja dos Jogos.'
+                else 'Os Jogos do Clã acabam amanhã cedo. Corre para fechar mais uma tarefa!' end,
+    '#/eventos', null, 24);
+$$;
+revoke all on function qg_aviso_jogos(text) from public, anon, authenticated;
+select cron.schedule('qg-jogos-inicio', '10 8 22 * *', $$select public.qg_aviso_jogos('inicio')$$);
+select cron.schedule('qg-jogos-fim', '0 21 27 * *', $$select public.qg_aviso_jogos('fim')$$);

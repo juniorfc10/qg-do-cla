@@ -82,7 +82,8 @@ export async function eventos(view, { clanTag, clans, me }) {
   const draw = async () => {
     const now = Date.now();
     const curRaid = raids[raidIdx];
-    const activeAvisos = avisos.filter((a) => !a.ends_at || new Date(a.ends_at).getTime() > now - 36e5 * 6);
+    // os avisos automáticos (guerra, Liga, raides, jogos) só viram notificação no app, não cartão aqui
+    const activeAvisos = avisos.filter((a) => TIPO[a.tipo] && (!a.ends_at || new Date(a.ends_at).getTime() > now - 36e5 * 6));
 
     view.innerHTML = `
     <div class="topbar"><div><h1>Eventos</h1><div class="sub">${esc(C.name)}${!clanTag && clans.length > 1 ? " · escolha o clã no seletor acima" : ""} · raides, capital, jogos do clã e avisos</div></div></div>

@@ -25,7 +25,7 @@ object Notificacoes {
         nm.createNotificationChannel(NotificationChannel(CANAL_AVISOS, "Avisos do clã", NotificationManager.IMPORTANCE_DEFAULT)
             .apply { description = "Avisos e eventos publicados pelos admins do QG" })
         nm.createNotificationChannel(NotificationChannel(CANAL_GUERRA, "Guerra ⚔️", NotificationManager.IMPORTANCE_HIGH)
-            .apply { description = "Início da guerra, ataque livre e reta final" })
+            .apply { description = "Início e resultado da guerra, Liga, ataque livre e reta final" })
     }
 
     fun mostrar(ctx: Context, id: Int, canal: String, titulo: String, texto: String, rota: String, resumo: String? = null) {

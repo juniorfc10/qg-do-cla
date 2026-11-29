@@ -45,7 +45,7 @@ class AvisosWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
         return try {
             val (s, token) = Sessao.token(ctx)
             val email = s.optString("email")
-            val q = "avisos?select=id,titulo,descricao,tipo,created_at,created_by_email" +
+            val q = "avisos?select=id,titulo,descricao,tipo,link,created_at,created_by_email" +
                 "&created_at=gt.${URLEncoder.encode(desde, "UTF-8")}&order=created_at.asc&limit=10"
             val (code, body) = Sessao.http("${s.getString("url")}/rest/v1/$q", s.getString("anon"), token, null)
             if (code !in 200..299) return if (code == 401) Result.success() else Result.retry()
@@ -55,7 +55,8 @@ class AvisosWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
                 val a = arr.getJSONObject(i)
                 ultimo = a.optString("created_at", ultimo)
                 if (a.optString("created_by_email").equals(email, ignoreCase = true)) continue // o próprio aviso
-                notificar(ctx, a.optString("id").hashCode(), a.optString("titulo"), a.optString("descricao"), a.optString("tipo"))
+                notificar(ctx, a.optString("id").hashCode(), a.optString("titulo"), a.optString("descricao"), a.optString("tipo"),
+                    a.optString("link").takeIf { it.startsWith("#/") } ?: "#/eventos")
             }
             prefs.edit().putString(KEY_DESDE, ultimo).apply()
             runCatching { GuerraAlarmes.atualizar(ctx) }   // lembretes de guerra
@@ -89,10 +90,14 @@ class AvisosWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
 
         fun criarCanal(ctx: Context) = Notificacoes.criarCanais(ctx)
 
-        private fun notificar(ctx: Context, id: Int, titulo: String, texto: String, tipo: String) {
-            val rotulo = when (tipo) { "loja" -> "🛒 Loja"; "gratis" -> "🎁 Grátis"; "evento" -> "📅 Evento"; else -> "📢 Aviso" }
-            Notificacoes.mostrar(ctx, id, Notificacoes.CANAL_AVISOS, "$rotulo: $titulo",
-                texto.ifBlank { "Toque para ver no QG 👀" }, "#/eventos", "QG do Clã · Avisos")
+        private fun notificar(ctx: Context, id: Int, titulo: String, texto: String, tipo: String, rota: String) {
+            // avisos automáticos (guerra, Liga, raides, jogos) já vêm com o emoji no título
+            val auto = tipo in setOf("guerra", "liga", "raide", "jogos")
+            val rotulo = when (tipo) { "loja" -> "🛒 Loja: "; "gratis" -> "🎁 Grátis: "; "evento" -> "📅 Evento: "; "aviso" -> "📢 Aviso: "; else -> "" }
+            val canal = if (tipo == "guerra" || tipo == "liga") Notificacoes.CANAL_GUERRA else Notificacoes.CANAL_AVISOS
+            val resumo = when (tipo) { "guerra" -> "QG do Clã · Guerra"; "liga" -> "QG do Clã · Liga"; "raide" -> "QG do Clã · Raides"; "jogos" -> "QG do Clã · Jogos do Clã"; else -> "QG do Clã · Avisos" }
+            Notificacoes.mostrar(ctx, id, canal, if (auto) titulo else "$rotulo$titulo",
+                texto.ifBlank { "Toque para ver no QG 👀" }, rota, resumo)
         }
     }
 }
