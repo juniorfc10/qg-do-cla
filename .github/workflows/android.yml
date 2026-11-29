@@ -28,6 +28,20 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.10.2"
+      - name: Chave de assinatura (dos segredos do repositório)
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KS_PROPS: ${{ secrets.ANDROID_KEYSTORE_PROPS }}
+        run: |
+          if [ -n "$KS_B64" ] && [ -n "$KS_PROPS" ]; then
+            echo "$KS_B64" | base64 -d > android/app/qg-do-cla.jks
+            printf '%s\n' "$KS_PROPS" > android/keystore.properties
+            echo "Chave carregada dos segredos"
+          elif [ -f android/app/qg-do-cla.jks ] && [ -f android/keystore.properties ]; then
+            echo "::warning::Segredos ANDROID_KEYSTORE_B64/ANDROID_KEYSTORE_PROPS não encontrados; usando os arquivos do repositório"
+          else
+            echo "::error::Faltam os segredos ANDROID_KEYSTORE_B64 e ANDROID_KEYSTORE_PROPS (Settings → Secrets and variables → Actions)"; exit 1
+          fi
       - name: Gerar APK
         run: gradle -p android assembleRelease --no-daemon --stacktrace
       - uses: actions/upload-artifact@v4
