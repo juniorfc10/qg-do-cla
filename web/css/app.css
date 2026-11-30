@@ -1741,3 +1741,38 @@ th { font-family: var(--font-jogo); font-weight: 400; text-transform: uppercase;
 .pchip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 999px; background: var(--card-2); text-decoration: none; color: inherit; font-size: 13px; border: 2px solid transparent; }
 .pchip b { font-size: 12px; color: var(--tinta-2); } .pchip.zero { border-color: #c8321f; }
 :root[data-theme="vila"] .pchip { background: rgb(8 16 30 / .5); box-shadow: 0 2px 0 #060d1a; }
+
+/* Os melhores do mês / do ano */
+:root[data-theme="vila"] .nav-link[href="#/melhores"] { --ico: url(../img/vila/trofeu.webp); }
+.mh-mvp { position: relative; overflow: hidden; isolation: isolate; display: grid; grid-template-columns: auto 1fr auto; gap: 22px; align-items: center;
+  padding: 26px 30px; border-radius: 22px; color: #fff; background: #0e1a2e; }
+.mh-mvp-art { position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg, rgb(8 14 28 / .92), rgb(8 14 28 / .55) 60%, rgb(8 14 28 / .25)), url(../img/vila-fundo.webp) 60% 45% / cover; }
+.mh-mvp-ico { width: 110px; height: 110px; object-fit: contain; filter: drop-shadow(0 10px 10px rgb(0 0 0 / .6)); }
+.mh-mvp-t { display: grid; gap: 4px; min-width: 0; }
+.mh-mvp-t small { font-weight: 800; color: #ffd95a; font-size: 14px; }
+.mh-mvp-n { font: 400 clamp(34px, 4.4vw, 58px)/1 var(--font-jogo, inherit); color: #fff; text-decoration: none; overflow-wrap: anywhere; }
+.mh-mvp-t > span { font-size: 14px; color: #dfe6f4; }
+.mh-pod { display: grid; gap: 8px; }
+.mh-pod a { display: grid; grid-template-columns: auto 1fr; gap: 0 10px; align-items: center; padding: 8px 14px; border-radius: 14px; background: rgb(8 14 28 / .7); text-decoration: none; color: #fff; min-width: 190px; }
+.mh-pod .medal { grid-row: span 2; } .mh-pod small { color: #c3cde0; }
+.mh-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.mh-card { display: grid; align-content: start; gap: 8px; padding: 14px 16px; border-radius: 18px; background: var(--card); border: 1px solid var(--borda); min-width: 0; }
+.mh-h { display: flex; align-items: center; gap: 10px; } .mh-h img { width: 38px; height: 38px; object-fit: contain; } .mh-h b { font: 400 18px/1.1 var(--font-jogo, inherit); }
+.mh-win { display: grid; gap: 2px; text-decoration: none; color: inherit; padding: 10px 12px; border-radius: 12px; background: var(--card-2); }
+.mh-nome { font-weight: 800; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mh-val { font: 400 26px/1.1 var(--font-jogo, inherit); color: var(--acento, #f2b822); } .mh-win small { font-size: 12px; color: var(--tinta-3); }
+.mh-sub { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; color: var(--tinta-2); padding: 0 4px; }
+.mh-sub span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mh-meses { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.mh-mes { all: unset; box-sizing: border-box; cursor: pointer; display: grid; gap: 2px; padding: 10px 12px; border-radius: 14px; background: var(--card-2); }
+.mh-mes small { text-transform: capitalize; font-weight: 800; color: var(--tinta-3); } .mh-mes b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .mh-mes span { font-size: 12px; color: var(--tinta-2); }
+.mh-mes:focus-visible { outline: 3px solid var(--acento); }
+@media (max-width: 1100px) { .mh-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .mh-mvp { grid-template-columns: auto 1fr; } .mh-pod { grid-column: 1 / -1; grid-template-columns: 1fr 1fr; } }
+@media (max-width: 560px) { .mh-grid { grid-template-columns: 1fr; } .mh-mvp { padding: 18px; gap: 12px; } .mh-mvp-ico { width: 64px; height: 64px; } .mh-pod a { min-width: 0; } }
+:root[data-theme="vila"] .mh-mvp { border: 3px solid #060d1a; box-shadow: 0 0 0 3px #e0ac35, 0 0 0 6px #7a5410, 0 20px 40px -12px rgb(0 0 0 / .8); margin: 6px; }
+:root[data-theme="vila"] .mh-mvp-n { -webkit-text-stroke: 2px #060d1a; paint-order: stroke fill; text-shadow: 0 3px 0 #060d1a, 0 6px 0 #060d1a, 0 12px 16px rgb(0 0 0 / .6); }
+:root[data-theme="vila"] :is(.mh-card) { background: linear-gradient(180deg, #1f3454, #18294a); border: 3px solid #060d1a; box-shadow: 0 5px 0 #060d1a, inset 0 2px 0 rgb(160 200 255 / .22); }
+:root[data-theme="vila"] .mh-h b { color: #ffd95a; text-shadow: 0 2px 0 #060d1a; }
+:root[data-theme="vila"] :is(.mh-win, .mh-mes) { background: rgb(8 16 30 / .5); border: 2px solid #0a1322; }
+:root[data-theme="vila"] .mh-val { color: #ffe9a8; text-shadow: 0 2px 0 #060d1a; }
+.mh-nl { display: flex; align-items: center; gap: 8px; min-width: 0; }

@@ -9,6 +9,7 @@ import { cwlBonus } from "./cwlbonus.js";
 import { layouts } from "./layouts.js";
 import * as K from "./comunidade.js";
 import { overview } from "./painel.js";
+import { melhores } from "./melhores.js";
 
 const cfg = window.QG_CONFIG || {};
 const APP = cfg.APP_NAME || "QG do Clã";
@@ -18,6 +19,7 @@ const NAV = [
   ["#/", "Visão geral", ICONS.home, /^#\/?$/],
   ["#/guerras", "Guerras", ICONS.war, /^#\/guerra/],
   ["#/jogadores", "Jogadores", ICONS.users, /^#\/jogador/],
+  ["#/melhores", "Os melhores", ICONS.trophy, /^#\/melhores/],
   ["#/eventos", "Eventos", ICONS.calendar, /^#\/eventos/],
   ["#/ferramentas", "Ferramentas", ICONS.tools, /^#\/(ferramentas|analise|planejador|equipamentos|comparar|plano-guerra|debrief|cwl|layouts|guias|taverna|feedback|ajustes)/],
   ["#/vila", "Minha vila", ICONS.castle, /^#\/vila/],
@@ -38,6 +40,7 @@ const ADMIN_ONLY = /^#\/(bonus|relatorios|acesso)/;
 
 const ROUTES = [
   [/^#\/?$/, overview],
+  [/^#\/melhores$/, melhores],
   [/^#\/guerras$/, V.wars],
   [/^#\/guerra\/(.+)$/, V.warDetail],
   [/^#\/jogadores$/, V.players],

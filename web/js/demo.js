@@ -412,6 +412,8 @@ export function demoBackend() {
     player: (t) => delay(D.players.find((p) => p.tag === t) || null),
     snapshots: (t) => delay(D.snapshots.get(t) || []),
     wars: ({ from, to, types, clan, limit = 500 } = {}) => delay(D.wars.filter((w) => inRange(w, from, to, types, clan)).slice(0, limit)),
+    warDataMany: (ids) => delay({ members: D.members.filter((m) => ids.includes(m.war_id) && m.side !== "opponent"), attacks: D.attacks.filter((a) => ids.includes(a.war_id)) }),
+    raidsRange: (clan, from, to) => delay(EV.raidMembers.filter((r) => (!clan || r.clan_tag === clan) && new Date(r.start_time) >= new Date(from) && new Date(r.start_time) < new Date(to))),
     warAttacksMany: (ids) => delay({ members: D.members.filter((m) => ids.includes(m.war_id) && m.side !== "opponent"), attacks: D.attacks.filter((a) => ids.includes(a.war_id) && a.side === "clan") }),
     war: (id) => delay({ war: D.wars.find((w) => w.id === id) || null, members: D.members.filter((m) => m.war_id === id), attacks: D.attacks.filter((a) => a.war_id === id) }),
     warStats: ({ from, to, types, clan }) => {
