@@ -15,14 +15,16 @@ function calcular({ wars, members, attacks }, raids, savedPol) {
   const warOf = Object.fromEntries(jogadas.map((w) => [w.id, w]));
   const P = new Map();
   const get = (tag) => { if (!P.has(tag)) P.set(tag, { tag, name: tag, th: 0, atk: 0, stars: 0, destr: 0, triples: 0, up3: 0, down0: 0,
-    durT: [], def: 0, defStars: 0, defHeld: 0, wars: new Set(), liga: 0, normal: 0, raidLoot: 0, raidAtk: 0, pontos: 0 }); return P.get(tag); };
+    durT: [], def: 0, defStars: 0, defHeld: 0, wars: new Set(), liga: 0, normal: 0, atkLiga: 0, atkNormal: 0, wLiga: new Set(), wNormal: new Set(),
+    ptsLiga: 0, ptsNormal: 0, raidLoot: 0, raidAtk: 0, pontos: 0 }); return P.get(tag); };
   for (const m of members) if (ids.has(m.war_id)) { const p = get(m.player_tag); p.name = m.name || p.name; p.th = Math.max(p.th, m.th_level || 0); }
   for (const a of attacks) {
     if (!ids.has(a.war_id)) continue;
     if (a.side === "clan") {
       const p = get(a.attacker_tag);
       p.atk++; p.stars += a.stars || 0; p.destr += +a.destruction || 0; p.wars.add(a.war_id);
-      if (warOf[a.war_id]?.war_type === "cwl") p.liga += a.stars || 0; else p.normal += a.stars || 0;
+      if (warOf[a.war_id]?.war_type === "cwl") { p.liga += a.stars || 0; p.atkLiga++; p.wLiga.add(a.war_id); }
+      else { p.normal += a.stars || 0; p.atkNormal++; p.wNormal.add(a.war_id); }
       if (a.stars === 3) { p.triples++; if (a.duration > 0) p.durT.push(a.duration); }
       if (a.attacker_th && a.defender_th) {
         if (a.defender_th > a.attacker_th && a.stars === 3) p.up3++;
@@ -40,9 +42,12 @@ function calcular({ wars, members, attacks }, raids, savedPol) {
     if (!ws.length) continue;
     const wi = new Set(ws.map((w) => w.id));
     const sc = scoreSeason({ wars: ws, members: members.filter((m) => wi.has(m.war_id)), attacks: attacks.filter((a) => wi.has(a.war_id) && a.side === "clan") }, politicaPara(savedPol, modo));
-    for (const s of sc) { const p = get(s.tag); p.pontos += s.score; p.missed = (p.missed || 0) + (s.missed || 0); }
+    for (const s of sc) {
+      const p = get(s.tag); p.pontos += s.score; p.missed = (p.missed || 0) + (s.missed || 0);
+      if (modo === "liga") { p.ptsLiga += s.score; p.missLiga = s.missed || 0; } else { p.ptsNormal += s.score; p.missNormal = s.missed || 0; }
+    }
   }
-  return [...P.values()].map((p) => ({ ...p, guerras: p.wars.size, aprov: p.atk ? (p.stars / (p.atk * 3)) * 100 : null,
+  return [...P.values()].map((p) => ({ ...p, guerras: p.wars.size, gLiga: p.wLiga.size, gNormal: p.wNormal.size, aprov: p.atk ? (p.stars / (p.atk * 3)) * 100 : null,
     durMed: p.durT.length ? p.durT.reduce((a, x) => a + x, 0) / p.durT.length : null, defMed: p.def ? p.defStars / p.def : null }));
 }
 
@@ -114,6 +119,8 @@ export async function melhores(view, { clanTag, clans }) {
   const fim = jogadas.filter((w) => w.state === "warEnded");
   const vit = fim.filter((w) => w.result === "win").length, der = fim.filter((w) => w.result === "lose").length;
   const atkC = data.attacks.filter((a) => a.side === "clan");
+  const ligaIds = new Set(jogadas.filter((w) => w.war_type === "cwl").map((w) => w.id));
+  const nLiga = ligaIds.size, atkL = atkC.filter((a) => ligaIds.has(a.war_id));
   const aprovC = atkC.length ? atkC.reduce((a, x) => a + (x.stars || 0), 0) / (atkC.length * 3) * 100 : null;
 
   // ano: destaque de cada mês (pela pontuação)
@@ -142,13 +149,13 @@ export async function melhores(view, { clanTag, clans }) {
       <img class="mh-mvp-ico" src="${IMG("trofeu")}" alt="">
       <div class="mh-mvp-t"><small>${porMes ? `Jogador destaque de ${esc(MESES[mesI])}` : `Jogador destaque de ${ano}`}</small>
         <a href="#/jogador/${encodeURIComponent(mvp.tag)}" class="mh-mvp-n">${esc(mvp.name)}</a>
-        <span>${n0(mvp.pontos)} pontos · ${mvp.stars}★ em ${mvp.atk} ataques · ${Math.round(mvp.aprov)}% de aproveitamento · ${mvp.triples} triplas</span></div>
+        <span>${n0(mvp.pontos)} pontos · ${mvp.stars}★ em ${mvp.atk} ataques${mvp.atkLiga && mvp.atkNormal ? ` (${mvp.atkLiga} na Liga + ${mvp.atkNormal} em guerras)` : ""} · ${Math.round(mvp.aprov)}% de aproveitamento · ${mvp.triples} triplas</span></div>
       <div class="mh-pod">${ranking.slice(1, 3).map((p, i) => `<a href="#/jogador/${encodeURIComponent(p.tag)}"><span class="medal m${i + 2}">${i + 2}</span><b>${esc(p.name)}</b><small class="num">${n0(p.pontos)} pts</small></a>`).join("")}</div>
     </section>` : ""}
     <div class="kpis">
-      ${kp("Guerras", n0(jogadas.length), `${vit}V · ${der}D`)}
-      ${kp("Estrelas do clã", `${n0(atkC.reduce((a, x) => a + (x.stars || 0), 0))} ★`, `${n0(atkC.length)} ataques`)}
-      ${kp("Aproveitamento do clã", aprovC == null ? "—" : `${Math.round(aprovC)}%`, `${n0(atkC.filter((a) => a.stars === 3).length)} triplas`)}
+      ${kp("Guerras", n0(jogadas.length), `${nLiga} da Liga · ${jogadas.length - nLiga} normais · ${vit}V · ${der}D`)}
+      ${kp("Estrelas do clã", `${n0(atkC.reduce((a, x) => a + (x.stars || 0), 0))} ★`, `${n0(atkC.length)} ataques · Liga ${n0(atkL.reduce((a, x) => a + (x.stars || 0), 0))}★ · normais ${n0(atkC.length - atkL.length ? atkC.filter((a) => !ligaIds.has(a.war_id)).reduce((a, x) => a + (x.stars || 0), 0) : 0)}★`)}
+      ${kp("Aproveitamento do clã", aprovC == null ? "—" : `${Math.round(aprovC)}%`, `${n0(atkC.filter((a) => a.stars === 3).length)} triplas${atkL.length ? ` · Liga ${Math.round(atkL.reduce((a, x) => a + (x.stars || 0), 0) / (atkL.length * 3) * 100)}%` : ""}`)}
       ${kp("Ouro da capital", n0(raids.reduce((a, r) => a + (r.looted || 0), 0)), `${new Set(raids.map((r) => r.start_time)).size} fim(ns) de semana de raide`)}
     </div>
     ${porMesHTML}
@@ -156,16 +163,18 @@ export async function melhores(view, { clanTag, clans }) {
     ${premiosHTML(lista, minAtk)}
     <div class="card"><div class="card-h"><h3>Classificação geral</h3><span class="hint">pontos pelas regras do clã (Liga + guerras)</span></div>
       ${ranking.length ? `<div class="table-wrap"><table>
-        <thead><tr><th class="r">#</th><th class="sticky-col">Jogador</th><th class="r">Pontos</th><th class="r">Guerras</th><th class="r">Ataques</th><th class="r">Estrelas</th><th class="r">Aproveit.</th><th class="r">Triplas</th><th class="r">3★ CV ↑</th><th class="r">Sem 3★ CV ↓</th><th class="r">Perdidos</th><th class="r">Defesa</th><th class="r">Capital</th></tr></thead>
+        <thead><tr><th class="r">#</th><th class="sticky-col">Jogador</th><th class="r">Pontos</th><th class="r">Pts Liga</th><th class="r">Pts guerras</th>
+          <th class="r">Guerras<br><small>Liga · normal</small></th><th class="r">Ataques<br><small>Liga · normal</small></th><th class="r">Estrelas<br><small>Liga · normal</small></th><th class="r">Total ★</th><th class="r">Aproveit.</th><th class="r">Triplas</th><th class="r">3★ CV ↑</th><th class="r">Sem 3★ CV ↓</th><th class="r">Perdidos</th><th class="r">Defesa</th><th class="r">Capital</th></tr></thead>
         <tbody>${ranking.map((p, i) => `<tr class="click" data-href="#/jogador/${encodeURIComponent(p.tag)}">
           <td class="r">${i < 3 ? `<span class="medal m${i + 1}">${i + 1}</span>` : `<span class="muted">${i + 1}</span>`}</td>
           <td class="sticky-col"><span class="pname">${esc(p.name)}</span> ${p.th ? th(p.th) : ""}</td>
-          <td class="r"><b>${n0(p.pontos)}</b></td><td class="r">${p.guerras}</td><td class="r">${p.atk}</td><td class="r">${p.stars}★</td>
+          <td class="r"><b>${n0(p.pontos)}</b></td><td class="r">${p.gLiga ? n0(p.ptsLiga) : "—"}</td><td class="r">${p.gNormal ? n0(p.ptsNormal) : "—"}</td>
+          <td class="r">${p.gLiga} · ${p.gNormal}</td><td class="r">${p.atkLiga} · ${p.atkNormal}</td><td class="r">${p.liga} · ${p.normal}</td><td class="r"><b>${p.stars}★</b></td>
           <td class="r">${p.aprov == null ? "—" : Math.round(p.aprov) + "%"}</td><td class="r">${p.triples}</td>
           <td class="r">${p.up3 ? `<span class="good-txt">${p.up3}</span>` : "0"}</td><td class="r">${p.down0 ? `<span class="bad-txt">${p.down0}</span>` : "0"}</td>
           <td class="r ${p.missed ? "bad-txt" : ""}">${p.missed || 0}</td><td class="r">${p.defMed == null ? "—" : `${n2(p.defMed)}★`}</td><td class="r">${p.raidLoot ? n0(p.raidLoot) : "—"}</td></tr>`).join("")}</tbody>
       </table></div>` : empty("Ninguém atacou no período")}
-      <div class="muted" style="font-size:12px;margin-top:10px">Só membros atuais. Pontos: Liga pela regra da Liga e guerras normais/amistosas pela regra das guerras (Ajustes → Regras de pontuação).
+      <div class="muted" style="font-size:12px;margin-top:10px">Só membros atuais. Pontos = pontos da Liga (regra da Liga) + pontos das guerras normais e amistosas (regra das guerras), em Ajustes → Regras de pontuação. Ataques e estrelas somam as duas.
         Aproveitamento = estrelas feitas ÷ possíveis. Defesa = média de estrelas que o adversário tirou de você. Prêmios de aproveitamento pedem pelo menos ${minAtk} ataques.</div>
     </div>
   </div>`;
