@@ -293,12 +293,21 @@ const supabaseBackend = {
     for (let i = 0; i < ids.length; i += 40) {
       const lst = `(${ids.slice(i, i + 40).map((x) => `"${String(x).replace(/"/g, '\\"')}"`).join(",")})`;
       const [m, a] = await Promise.all([
-        rest(`war_members?select=war_id,player_tag,name,th_level,map_position&side=eq.clan&war_id=in.${q(lst)}`),
-        rest(`war_attacks?select=*&side=eq.clan&war_id=in.${q(lst)}`),
+        this.restAll(`war_members?select=war_id,player_tag,name,th_level,map_position&side=eq.clan&war_id=in.${q(lst)}&order=war_id,player_tag`),
+        this.restAll(`war_attacks?select=*&side=eq.clan&war_id=in.${q(lst)}&order=war_id,attacker_tag,defender_tag`),
       ]);
       out.members.push(...(m || [])); out.attacks.push(...(a || []));
     }
     return out;
+  },
+  /** Busca todas as linhas (o banco devolve no máximo 1000 por consulta) */
+  async restAll(path) {
+    const out = [];
+    for (let off = 0; ; off += 1000) {
+      const part = (await rest(`${path}&limit=1000&offset=${off}`)) || [];
+      out.push(...part);
+      if (part.length < 1000) return out;
+    }
   },
   /** Ataques dos dois lados (para defesa) + membros do nosso lado, em várias guerras */
   async warDataMany(ids) {
@@ -306,17 +315,17 @@ const supabaseBackend = {
     for (let i = 0; i < ids.length; i += 40) {
       const lst = `(${ids.slice(i, i + 40).map((x) => `"${String(x).replace(/"/g, '\\"')}"`).join(",")})`;
       const [m, a] = await Promise.all([
-        rest(`war_members?select=war_id,player_tag,name,th_level,map_position&side=eq.clan&war_id=in.${q(lst)}`),
-        rest(`war_attacks?select=*&war_id=in.${q(lst)}`),
+        this.restAll(`war_members?select=war_id,player_tag,name,th_level,map_position&side=eq.clan&war_id=in.${q(lst)}&order=war_id,player_tag`),
+        this.restAll(`war_attacks?select=*&war_id=in.${q(lst)}&order=war_id,attacker_tag,defender_tag`),
       ]);
       out.members.push(...(m || [])); out.attacks.push(...(a || []));
     }
     return out;
   },
   raidsRange(clan, from, to) {
-    let p = `raid_members?select=clan_tag,start_time,player_tag,name,attacks,looted&start_time=gte.${q(iso(from))}&start_time=lt.${q(iso(to))}&limit=5000`;
+    let p = `raid_members?select=clan_tag,start_time,player_tag,name,attacks,looted&start_time=gte.${q(iso(from))}&start_time=lt.${q(iso(to))}&order=start_time,player_tag`;
     if (clan) p += `&clan_tag=eq.${q(clan)}`;
-    return rest(p);
+    return this.restAll(p);
   },
   warStats({ from, to, types, clan = null }) {
     return rest("rpc/war_player_stats", { method: "POST", body: { p_from: iso(from), p_to: iso(to), p_types: types, p_clan: clan || null } });
