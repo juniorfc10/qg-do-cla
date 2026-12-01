@@ -45,7 +45,7 @@ export const PRESETS = {
   meritocracia: { nome: "Meritocracia", sub: "Equilibra desempenho, estratégia e disciplina", media: false, w: { ...Z, aprov: 5, star: 8, part: 3, up: 5, destr: 2, miss: -15, dive: -3, mirror: 3, early: 2, ...PEN } },
   participacao: { nome: "Participação em primeiro lugar", sub: "Premia presença e contribuição em todas as rodadas", media: false, w: { ...Z, part: 10, star: 6, up: 2, destr: 1, miss: -20, dive: 0, mirror: 1, early: 3, ...PEN } },
 };
-const DEFAULT = { preset: "aproveitamento", w: { ...PRESETS.aproveitamento.w }, media: true, lateHours: 20, allAttacks: false, perfect: false, skipRecent: false, vagas: 5 };
+const DEFAULT = { preset: "aproveitamento", w: { ...PRESETS.aproveitamento.w }, media: true, lateHours: 20, passoCv: 20, allAttacks: false, perfect: false, skipRecent: false, vagas: 5 };
 const MODOS = { liga: "Liga", normal: "Guerras normais" };
 
 /** Pontuação de cada jogador na temporada */
@@ -84,7 +84,12 @@ export function scoreSeason({ wars, members, attacks, opps = [] }, policy) {
       if (a.stars === 3) p.triples++;
       // tripla vale conforme a força da base atacada: base com força 70% → 70% dos pontos da tripla
       const alvo = forcaDe.get(`${a.war_id}|${a.defender_tag}`), eu = forcaDe.get(`${a.war_id}|${a.attacker_tag}`);
-      const fator = usaForca && alvo && a.stars === 3 ? Math.max(0, Math.min(1, alvo.forca / 100)) : 1;
+      // e conforme a diferença de CV: cada nível de CV acima vale +passo%, cada nível abaixo vale -passo%
+      const passo = (policy.passoCv ?? 20) / 100;
+      const difCv = (a.defender_th || 0) && (a.attacker_th || m.th_level) ? a.defender_th - (a.attacker_th || m.th_level) : 0;
+      const fCv = a.stars === 3 && passo ? Math.max(0.2, Math.min(2, 1 + passo * difCv)) : 1;
+      const fForca = usaForca && alvo && a.stars === 3 ? Math.max(0, Math.min(1, alvo.forca / 100)) : 1;
+      const fator = fForca * fCv;
       p.starsW += (a.stars || 0) * fator; if (a.stars === 3) p.triplesW += fator;
       if (alvo) { p.forcaSoma += +alvo.forca; p.forcaN++; }
       const cvAlvo = usaCvEf && alvo?.cv_efetivo != null ? +alvo.cv_efetivo : (a.defender_th || 0);
@@ -258,6 +263,7 @@ export async function cwlBonus(view, { clanTag, clans, me, params }) {
         <div class="wgrid">${BASE.map(slider).join("")}</div>
         <label class="wcheck" style="margin-top:10px"><span><b>Limite para "ataque atrasado"</b><small>Horas depois do início da batalha (a batalha dura 24 h). O horário vem da coleta, com margem de alguns minutos.</small></span><input class="input" type="number" min="1" max="23" value="${+policy.lateHours || 20}" data-late style="width:80px" ${canEdit ? "" : "disabled"}></label>
         <label class="wcheck" style="margin-top:10px"><input type="checkbox" data-f="pesoForca" ${policy.pesoForca !== false ? "checked" : ""} ${canEdit ? "" : "disabled"}><span><b>Tripla vale conforme a força da base</b><small>Força = quanto heróis, laboratório, pets e equipamentos da base atacada estão perto do máximo do CV dela (só o que a API do jogo mostra). Uma tripla numa base com força 70% vale 70% dos pontos (estrelas e tripla). Ataques sem tripla não mudam.</small></span></label>
+        <label class="wcheck" style="margin-top:10px"><span><b>Tripla conforme o nível do CV</b><small>Quanto a tripla ganha ou perde por nível de CV de diferença. Com 20%: CV18 fechando um CV19 vale 120%, CV19 fechando um CV18 vale 80%, dois níveis abaixo 60%. Junta com a força: CV19 fechando um CV18 com força 70% vale 80% × 70% = 56%. Use 0 para desligar.</small></span><input class="input" type="number" min="0" max="50" step="5" value="${policy.passoCv ?? 20}" data-passo style="width:80px" ${canEdit ? "" : "disabled"}></label>
         <label class="wcheck" style="margin-top:10px"><input type="checkbox" data-f="cvEfetivo" ${policy.cvEfetivo === true ? "checked" : ""} ${canEdit ? "" : "disabled"}><span><b>"CV acima" e "mergulho" pelo CV efetivo</b><small>Um CV19 com heróis e laboratório de CV17 conta como CV17. Atacar ele com um CV18 maxado é mergulho, não CV acima.</small></span></label>
         <label class="wcheck" style="margin-top:10px"><input type="checkbox" data-f="media" ${policy.media ? "checked" : ""} ${canEdit ? "" : "disabled"}><span><b>Contar pela média, não pelo total</b><small>Estrelas, triplas, destruição e CV acima viram média por guerra jogada × ${ehLiga ? "rodadas" : "guerras"}. Quem não foi escalado numa guerra não perde pontos por isso; só "Participação" conta presença.</small></span></label>
         ${ehLiga ? "" : `<label class="wcheck" style="margin-top:8px"><span><b>Quantos destaques</b><small>Jogadores no pódio e na lista de destaques</small></span><input class="input" type="number" min="1" max="30" value="${slots}" data-vagas style="width:80px" ${canEdit ? "" : "disabled"}></label>`}
@@ -314,6 +320,7 @@ export async function cwlBonus(view, { clanTag, clans, me, params }) {
     </div>`;
 
     bindTopo();
+    view.querySelector("[data-passo]")?.addEventListener("change", (e) => { policy.passoCv = Math.max(0, Math.min(50, +e.target.value || 0)); draw(); });
     view.querySelector("[data-late]")?.addEventListener("change", (e) => { policy.lateHours = Math.max(1, Math.min(23, +e.target.value || 20)); draw(); });
     view.querySelector("[data-vagas]")?.addEventListener("change", (e) => { policy.vagas = Math.max(1, Math.min(30, +e.target.value || 5)); draw(); });
     view.querySelector("#ss")?.addEventListener("change", (e) => { st.season = e.target.value; st.skip.clear(); cwlBonus(view, { clanTag, clans, me }); });

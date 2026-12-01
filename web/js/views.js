@@ -540,7 +540,7 @@ export function resumoGuerra(w, members, attacks) {
         <span>bases para fechar com 3★ · ${Object.entries(porCv).sort((a, b) => b[0] - a[0]).map(([cv, n]) => `${n}× CV${cv}`).join(" · ")}</span></div>
         <div class="fb-at"><b class="num">+${potencial}</b><span>estrelas ainda<br>possíveis</span></div></div>
       <div class="fb-list">${abertas.map((m) => { const e = best[m.player_tag] ?? 0; return `<span class="fb-base s${e}" title="${esc(m.name || "")}"><b class="num">#${m.map_position}</b><span>CV${m.th_level}</span>${est(e)}${m.forca != null ? `<small class="fb-forca num" title="Força da base: quanto heróis, laboratório, pets e equipamentos estão perto do máximo do CV">${Math.round(m.forca)}%</small>` : ""}</span>`; }).join("")}</div>
-      <div class="fb-nota">#número = posição da base no mapa · estrelas = o melhor que já tiramos dela${ops.some((m) => m.forca != null) ? " · % = força da base (tripla nela vale essa % dos pontos)" : ""}${live ? ` · <a class="hint" href="#/plano-guerra/${encodeURIComponent(w.id)}">Planejar quem ataca</a>` : ""}</div>
+      <div class="fb-nota">#número = posição da base no mapa · estrelas = o melhor que já tiramos dela${ops.some((m) => m.forca != null) ? " · % = força da base (heróis, laboratório, pets e equipamentos)" : ""}${live ? ` · <a class="hint" href="#/plano-guerra/${encodeURIComponent(w.id)}">Planejar quem ataca</a>` : ""}</div>
     </div>` : ""}
     ${live && faltaAtacar.length ? `<div class="card"><div class="card-h"><h3>Ainda têm ataque</h3><span class="hint">${faltaAtacar.length} jogador(es) · ${sobram} ataque(s)</span></div>
       <div class="chips-lista">${faltaAtacar.map((m) => `<a class="pchip ${m.resta === per ? "zero" : ""}" href="#/jogador/${encodeURIComponent(m.player_tag)}">
