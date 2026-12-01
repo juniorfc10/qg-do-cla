@@ -289,16 +289,21 @@ const supabaseBackend = {
   },
   /** Ataques do nosso lado em várias guerras (com nome e CV de quem atacou) */
   async warAttacksMany(ids) {
-    const out = { members: [], attacks: [] };
+    const out = { members: [], attacks: [], opps: [] };
     for (let i = 0; i < ids.length; i += 40) {
       const lst = `(${ids.slice(i, i + 40).map((x) => `"${String(x).replace(/"/g, '\\"')}"`).join(",")})`;
-      const [m, a] = await Promise.all([
+      const [m, a, f] = await Promise.all([
         this.restAll(`war_members?select=war_id,player_tag,name,th_level,map_position&side=eq.clan&war_id=in.${q(lst)}&order=war_id,player_tag`),
         this.restAll(`war_attacks?select=*&side=eq.clan&war_id=in.${q(lst)}&order=war_id,attacker_tag,defender_tag`),
+        this.forcaMany(lst),
       ]);
-      out.members.push(...(m || [])); out.attacks.push(...(a || []));
+      out.members.push(...(m || [])); out.attacks.push(...(a || [])); out.opps.push(...(f || []));
     }
     return out;
+  },
+  /** Força das bases (dos dois lados) nessas guerras; vazio se o banco ainda não tem a coluna */
+  forcaMany(lst) {
+    return this.restAll(`war_members?select=war_id,player_tag,side,th_level,map_position,forca,cv_efetivo&forca=not.is.null&war_id=in.${q(lst)}&order=war_id,player_tag`).catch(() => []);
   },
   /** Busca todas as linhas (o banco devolve no máximo 1000 por consulta) */
   async restAll(path) {
@@ -311,14 +316,15 @@ const supabaseBackend = {
   },
   /** Ataques dos dois lados (para defesa) + membros do nosso lado, em várias guerras */
   async warDataMany(ids) {
-    const out = { members: [], attacks: [] };
+    const out = { members: [], attacks: [], opps: [] };
     for (let i = 0; i < ids.length; i += 40) {
       const lst = `(${ids.slice(i, i + 40).map((x) => `"${String(x).replace(/"/g, '\\"')}"`).join(",")})`;
-      const [m, a] = await Promise.all([
+      const [m, a, f] = await Promise.all([
         this.restAll(`war_members?select=war_id,player_tag,name,th_level,map_position&side=eq.clan&war_id=in.${q(lst)}&order=war_id,player_tag`),
         this.restAll(`war_attacks?select=*&war_id=in.${q(lst)}&order=war_id,attacker_tag,defender_tag`),
+        this.forcaMany(lst),
       ]);
-      out.members.push(...(m || [])); out.attacks.push(...(a || []));
+      out.members.push(...(m || [])); out.attacks.push(...(a || [])); out.opps.push(...(f || []));
     }
     return out;
   },
@@ -374,11 +380,12 @@ const supabaseBackend = {
     const ws = await rest(`wars?select=*&war_type=eq.cwl&cwl_season=eq.${q(season)}${clan ? `&clan_tag=eq.${q(clan)}` : ""}&order=cwl_round.asc`);
     if (!ws?.length) return { wars: [], members: [], attacks: [] };
     const ids = `(${ws.map((w) => `"${w.id.replace(/"/g, '\\"')}"`).join(",")})`;
-    const [members, attacks] = await Promise.all([
-      rest(`war_members?select=*&side=eq.clan&war_id=in.${q(ids)}`),
-      rest(`war_attacks?select=*&side=eq.clan&war_id=in.${q(ids)}`),
+    const [members, attacks, opps] = await Promise.all([
+      this.restAll(`war_members?select=*&side=eq.clan&war_id=in.${q(ids)}&order=war_id,player_tag`),
+      this.restAll(`war_attacks?select=*&side=eq.clan&war_id=in.${q(ids)}&order=war_id,attacker_tag,defender_tag`),
+      this.forcaMany(ids),
     ]);
-    return { wars: ws, members, attacks };
+    return { wars: ws, members, attacks, opps };
   },
   async cwlSeasons(clan) {
     const r = await rest(`wars?select=cwl_season&war_type=eq.cwl${clan ? `&clan_tag=eq.${q(clan)}` : ""}&order=cwl_season.desc&limit=400`);

@@ -1464,3 +1464,8 @@ $$;
 revoke all on function qg_aviso_jogos(text) from public, anon, authenticated;
 select cron.schedule('qg-jogos-inicio', '10 8 22 * *', $$select public.qg_aviso_jogos('inicio')$$);
 select cron.schedule('qg-jogos-fim', '0 21 27 * *', $$select public.qg_aviso_jogos('fim')$$);
+
+-- Força da vila na guerra (heróis, laboratório, pets e equipamentos, da API) e CV efetivo
+alter table war_members add column if not exists forca      numeric(5,1);
+alter table war_members add column if not exists cv_efetivo numeric(4,1);
+alter table war_members add column if not exists forca_det  jsonb;

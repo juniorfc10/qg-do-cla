@@ -408,7 +408,7 @@ export async function wars(view, { clanTag, clans }) {
     const pol = politicaPara(savedPol, modoPol);
     let dq = null;
     if (pre) {
-      const sc = new Map(scoreSeason({ wars: jogadas, members: pre.members, attacks: pre.attacks }, pol).map((p) => [p.tag, p]));
+      const sc = new Map(scoreSeason({ wars: jogadas, members: pre.members, attacks: pre.attacks, opps: pre.opps || [] }, pol).map((p) => [p.tag, p]));
       const up3 = {}, dn = {};
       for (const a of pre.attacks) {
         if (!a.attacker_th || !a.defender_th) continue;
@@ -532,13 +532,15 @@ export function resumoGuerra(w, members, attacks) {
       ${kp("Ataques usados", `${usados}/${total}`, `${sobram} sobrando · ${esc(fimTxt)}`)}
       ${kp("Aproveitamento", aprov == null ? "—" : `${Math.round(aprov)}%`, `${triplas} triplas · ${media == null ? "—" : n2(media)}★ por ataque`)}
       ${kp("Nossas bases que caíram", `${nossos.length - nossasAbertas}/${nossos.length}`, `levaram 3★ do adversário · ${delesAt.length} ataques deles`)}
+      ${(() => { const f = ops.filter((m) => m.forca != null); if (!f.length) return ""; const med = f.reduce((a, m) => a + +m.forca, 0) / f.length; const fr = f.slice().sort((a, b) => a.forca - b.forca)[0];
+        return kp("Força do adversário", `${Math.round(med)}%`, `média das ${f.length} bases · mais fraca: #${fr.map_position} CV${fr.th_level} (${Math.round(fr.forca)}%)`); })()}
     </div>
     ${abertas.length ? `<div class="faltam">
       <div class="fb-h"><div><b class="num">Faltam ${abertas.length} de ${ops.length}</b>
         <span>bases para fechar com 3★ · ${Object.entries(porCv).sort((a, b) => b[0] - a[0]).map(([cv, n]) => `${n}× CV${cv}`).join(" · ")}</span></div>
         <div class="fb-at"><b class="num">+${potencial}</b><span>estrelas ainda<br>possíveis</span></div></div>
-      <div class="fb-list">${abertas.map((m) => { const e = best[m.player_tag] ?? 0; return `<span class="fb-base s${e}" title="${esc(m.name || "")}"><b class="num">#${m.map_position}</b><span>CV${m.th_level}</span>${est(e)}</span>`; }).join("")}</div>
-      <div class="fb-nota">#número = posição da base no mapa · estrelas = o melhor que já tiramos dela${live ? ` · <a class="hint" href="#/plano-guerra/${encodeURIComponent(w.id)}">Planejar quem ataca</a>` : ""}</div>
+      <div class="fb-list">${abertas.map((m) => { const e = best[m.player_tag] ?? 0; return `<span class="fb-base s${e}" title="${esc(m.name || "")}"><b class="num">#${m.map_position}</b><span>CV${m.th_level}</span>${est(e)}${m.forca != null ? `<small class="fb-forca num" title="Força da base: quanto heróis, laboratório, pets e equipamentos estão perto do máximo do CV">${Math.round(m.forca)}%</small>` : ""}</span>`; }).join("")}</div>
+      <div class="fb-nota">#número = posição da base no mapa · estrelas = o melhor que já tiramos dela${ops.some((m) => m.forca != null) ? " · % = força da base (tripla nela vale essa % dos pontos)" : ""}${live ? ` · <a class="hint" href="#/plano-guerra/${encodeURIComponent(w.id)}">Planejar quem ataca</a>` : ""}</div>
     </div>` : ""}
     ${live && faltaAtacar.length ? `<div class="card"><div class="card-h"><h3>Ainda têm ataque</h3><span class="hint">${faltaAtacar.length} jogador(es) · ${sobram} ataque(s)</span></div>
       <div class="chips-lista">${faltaAtacar.map((m) => `<a class="pchip ${m.resta === per ? "zero" : ""}" href="#/jogador/${encodeURIComponent(m.player_tag)}">

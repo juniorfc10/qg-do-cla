@@ -9,7 +9,7 @@ const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julh
 const st = { modo: "mes", ano: new Date().getFullYear(), mes: new Date().getMonth() };
 
 /** Estatísticas por jogador num conjunto de guerras + raides */
-function calcular({ wars, members, attacks }, raids, savedPol) {
+function calcular({ wars, members, attacks, opps = [] }, raids, savedPol) {
   const jogadas = wars.filter((w) => ["inWar", "warEnded"].includes(w.state));
   const ids = new Set(jogadas.map((w) => w.id));
   const warOf = Object.fromEntries(jogadas.map((w) => [w.id, w]));
@@ -41,7 +41,7 @@ function calcular({ wars, members, attacks }, raids, savedPol) {
   for (const [ws, modo] of [[lig, "liga"], [nor, "normal"]]) {
     if (!ws.length) continue;
     const wi = new Set(ws.map((w) => w.id));
-    const sc = scoreSeason({ wars: ws, members: members.filter((m) => wi.has(m.war_id)), attacks: attacks.filter((a) => wi.has(a.war_id) && a.side === "clan") }, politicaPara(savedPol, modo));
+    const sc = scoreSeason({ wars: ws, members: members.filter((m) => wi.has(m.war_id)), attacks: attacks.filter((a) => wi.has(a.war_id) && a.side === "clan"), opps: opps.filter((o) => wi.has(o.war_id)) }, politicaPara(savedPol, modo));
     for (const s of sc) {
       const p = get(s.tag); p.pontos += s.score; p.missed = (p.missed || 0) + (s.missed || 0);
       if (modo === "liga") { p.ptsLiga += s.score; p.missLiga = s.missed || 0; } else { p.ptsNormal += s.score; p.missNormal = s.missed || 0; }
@@ -132,7 +132,7 @@ export async function melhores(view, { clanTag, clans }) {
       const ws = jogadas.filter((w) => new Date(w.start_time) >= a && new Date(w.start_time) < b);
       if (!ws.length) continue;
       const wi = new Set(ws.map((w) => w.id));
-      const l = calcular({ wars: ws, members: data.members.filter((x) => wi.has(x.war_id)), attacks: data.attacks.filter((x) => wi.has(x.war_id)) },
+      const l = calcular({ wars: ws, members: data.members.filter((x) => wi.has(x.war_id)), attacks: data.attacks.filter((x) => wi.has(x.war_id)), opps: (data.opps || []).filter((x) => wi.has(x.war_id)) },
         raids.filter((r) => new Date(r.start_time) >= a && new Date(r.start_time) < b), savedPol)
         .filter((p) => p.atk).sort((x, y) => y.pontos - x.pontos || y.stars - x.stars);
       if (l[0]) meses.push({ m, p: l[0], n: ws.length });

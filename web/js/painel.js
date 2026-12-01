@@ -66,7 +66,7 @@ async function basesAbertas(w) {
   const per = w.war_type === "cwl" ? 1 : (w.attacks_per_member || 2);
   const usados = attacks.filter((a) => a.side === "clan").length;
   const abertas = ops.filter((m) => (best[m.player_tag] ?? 0) < 3)
-    .map((m) => ({ pos: m.map_position, cv: m.th_level, nome: m.name, estrelas: best[m.player_tag] ?? 0 }));
+    .map((m) => ({ pos: m.map_position, cv: m.th_level, nome: m.name, estrelas: best[m.player_tag] ?? 0, forca: m.forca }));
   const porCv = {};
   for (const b of abertas) porCv[b.cv] = (porCv[b.cv] || 0) + 1;
   return { abertas, total: ops.length, porCv, restantes: Math.max(0, nossos.length * per - usados) };
@@ -83,8 +83,8 @@ function faltamHTML(w, f) {
       <div class="fb-at"><b class="num">${f.restantes}</b><span>ataques nossos<br>ainda disponíveis</span></div>
     </div>
     ${f.abertas.length ? `<div class="fb-list">${f.abertas.map((b) => `<span class="fb-base s${b.estrelas}" title="${esc(b.nome || "")}">
-      <b class="num">#${b.pos}</b><span>CV${b.cv}</span>${est(b.estrelas)}</span>`).join("")}</div>
-      <div class="fb-nota">#número = posição da base no mapa da guerra · estrelas = o melhor que já tiramos dela. <a class="hint" href="#/plano-guerra/${encodeURIComponent(w.id)}">Planejar quem ataca</a></div>` : ""}
+      <b class="num">#${b.pos}</b><span>CV${b.cv}</span>${est(b.estrelas)}${b.forca != null ? `<small class="fb-forca num" title="Força da base: quanto heróis, laboratório, pets e equipamentos estão perto do máximo do CV">${Math.round(b.forca)}%</small>` : ""}</span>`).join("")}</div>
+      <div class="fb-nota">#número = posição da base no mapa da guerra · estrelas = o melhor que já tiramos dela · % = força da base. <a class="hint" href="#/plano-guerra/${encodeURIComponent(w.id)}">Planejar quem ataca</a></div>` : ""}
   </div>`;
 }
 

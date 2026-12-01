@@ -49,13 +49,18 @@ const DEFAULT = { preset: "aproveitamento", w: { ...PRESETS.aproveitamento.w }, 
 const MODOS = { liga: "Liga", normal: "Guerras normais" };
 
 /** Pontuação de cada jogador na temporada */
-export function scoreSeason({ wars, members, attacks }, policy) {
+export function scoreSeason({ wars, members, attacks, opps = [] }, policy) {
   const w = policy.w;
+  // força da vila (0-100) e CV efetivo, por guerra + jogador, quando o coletor já calculou
+  const forcaDe = new Map();
+  for (const m of [...members, ...opps]) if (m.forca != null) forcaDe.set(`${m.war_id}|${m.player_tag}`, m);
+  const usaForca = policy.pesoForca !== false, usaCvEf = policy.cvEfetivo === true;
   const byWar = new Map(wars.map((x) => [x.id, x]));
   const players = new Map();
   const get = (m) => {
     if (!players.has(m.player_tag)) players.set(m.player_tag, { tag: m.player_tag, name: m.name, th: m.th_level, listed: 0, attacks: 0, missed: 0, stars: 0,
-      destr: 0, up: 0, upN: 0, dive: 0, mirror: 0, early: 0, earlyKnown: 0, triples: 0, part: 0, possible: 0, zeroW: 0, halfW: 0, late: 0, rounds: {} });
+      destr: 0, up: 0, upN: 0, dive: 0, mirror: 0, early: 0, earlyKnown: 0, triples: 0, part: 0, possible: 0, zeroW: 0, halfW: 0, late: 0,
+      starsW: 0, triplesW: 0, forcaSoma: 0, forcaN: 0, rounds: {} });
     const p = players.get(m.player_tag);
     p.name = m.name; p.th = Math.max(p.th || 0, m.th_level || 0);
     return p;
@@ -77,7 +82,14 @@ export function scoreSeason({ wars, members, attacks }, policy) {
     for (const a of as) {
       p.attacks++; p.stars += a.stars || 0; p.destr += +a.destruction || 0;
       if (a.stars === 3) p.triples++;
-      const diff = (a.defender_th || 0) - (a.attacker_th || m.th_level || 0);
+      // tripla vale conforme a força da base atacada: base com força 70% → 70% dos pontos da tripla
+      const alvo = forcaDe.get(`${a.war_id}|${a.defender_tag}`), eu = forcaDe.get(`${a.war_id}|${a.attacker_tag}`);
+      const fator = usaForca && alvo && a.stars === 3 ? Math.max(0, Math.min(1, alvo.forca / 100)) : 1;
+      p.starsW += (a.stars || 0) * fator; if (a.stars === 3) p.triplesW += fator;
+      if (alvo) { p.forcaSoma += +alvo.forca; p.forcaN++; }
+      const cvAlvo = usaCvEf && alvo?.cv_efetivo != null ? +alvo.cv_efetivo : (a.defender_th || 0);
+      const cvEu = usaCvEf && eu?.cv_efetivo != null ? +eu.cv_efetivo : (a.attacker_th || m.th_level || 0);
+      const diff = Math.round(cvAlvo - cvEu);
       if (diff > 0) { p.up += diff; p.upN++; } else if (diff < 0) p.dive += -diff;
       if (a.defender_pos && a.attacker_pos && a.defender_pos === a.attacker_pos) p.mirror++;
       if (a.seen_at && war.start_time) {
@@ -94,11 +106,12 @@ export function scoreSeason({ wars, members, attacks }, policy) {
     const f = policy.media && p.part ? nWars / p.part : 1;
     const aprov = p.attacks ? (p.stars / (p.attacks * 3)) * 100 : 0;
     const parts = [
-      ["Aproveitamento", aprov / 10, w.aprov ?? 0], ["Estrelas", p.stars * f, w.star], ["Participação", p.part, w.part ?? 0], ["Triplas", p.triples * f, w.triple ?? 0],
+      ["Aproveitamento", aprov / 10, w.aprov ?? 0], ["Estrelas", p.starsW * f, w.star], ["Participação", p.part, w.part ?? 0], ["Triplas", p.triplesW * f, w.triple ?? 0],
       ["CV acima", p.up * f, w.up], ["Destruição", (p.destr / 100) * f, w.destr],
       ["Perdidos", p.missed, w.miss], ["Guerra sem atacar", p.zeroW, w.zero ?? 0], ["Só 1 de 2 ataques", p.halfW, w.half ?? 0], ["Atrasado", p.late, w.late ?? 0], ["Mergulho", p.dive * f, w.dive], ["Espelho", p.mirror * f, w.mirror], ["Cedo", p.early * f, w.early],
     ].map(([l, q, k]) => ({ l, q, k, pts: q * k })).filter((x) => x.pts);
     p.aprov = p.attacks ? aprov : null;
+    p.forcaAlvo = p.forcaN ? p.forcaSoma / p.forcaN : null;
     const score = Math.round(parts.reduce((s, x) => s + x.pts, 0));
     let out = null;
     if (!p.attacks) out = "não atacou";
@@ -183,8 +196,8 @@ export async function cwlBonus(view, { clanTag, clans, me, params }) {
   else {
     const { from, to } = periodo(st.periodo);
     const ws = (await api.wars({ from, to, types: ["normal"], clan: tag })).filter((w) => ["inWar", "warEnded"].includes(w.state));
-    const { members, attacks } = ws.length ? await api.warAttacksMany(ws.map((w) => w.id)) : { members: [], attacks: [] };
-    data = { wars: ws, members, attacks };
+    const { members, attacks, opps } = ws.length ? await api.warAttacksMany(ws.map((w) => w.id)) : { members: [], attacks: [], opps: [] };
+    data = { wars: ws, members, attacks, opps };
   }
 
   const bonuses = me?.admin ? await api.bonuses({ clan: tag }).catch(() => []) : [];
@@ -244,6 +257,8 @@ export async function cwlBonus(view, { clanTag, clans, me, params }) {
         <div class="presets">${Object.entries(PRESETS).map(([k, v]) => `<button class="preset ${k === presetKey ? "on" : ""}" data-p="${k}" ${canEdit ? "" : "disabled"}><b>${esc(v.nome)}</b><small>${esc(v.sub)}</small></button>`).join("")}</div>
         <div class="wgrid">${BASE.map(slider).join("")}</div>
         <label class="wcheck" style="margin-top:10px"><span><b>Limite para "ataque atrasado"</b><small>Horas depois do início da batalha (a batalha dura 24 h). O horário vem da coleta, com margem de alguns minutos.</small></span><input class="input" type="number" min="1" max="23" value="${+policy.lateHours || 20}" data-late style="width:80px" ${canEdit ? "" : "disabled"}></label>
+        <label class="wcheck" style="margin-top:10px"><input type="checkbox" data-f="pesoForca" ${policy.pesoForca !== false ? "checked" : ""} ${canEdit ? "" : "disabled"}><span><b>Tripla vale conforme a força da base</b><small>Força = quanto heróis, laboratório, pets e equipamentos da base atacada estão perto do máximo do CV dela (só o que a API do jogo mostra). Uma tripla numa base com força 70% vale 70% dos pontos (estrelas e tripla). Ataques sem tripla não mudam.</small></span></label>
+        <label class="wcheck" style="margin-top:10px"><input type="checkbox" data-f="cvEfetivo" ${policy.cvEfetivo === true ? "checked" : ""} ${canEdit ? "" : "disabled"}><span><b>"CV acima" e "mergulho" pelo CV efetivo</b><small>Um CV19 com heróis e laboratório de CV17 conta como CV17. Atacar ele com um CV18 maxado é mergulho, não CV acima.</small></span></label>
         <label class="wcheck" style="margin-top:10px"><input type="checkbox" data-f="media" ${policy.media ? "checked" : ""} ${canEdit ? "" : "disabled"}><span><b>Contar pela média, não pelo total</b><small>Estrelas, triplas, destruição e CV acima viram média por guerra jogada × ${ehLiga ? "rodadas" : "guerras"}. Quem não foi escalado numa guerra não perde pontos por isso; só "Participação" conta presença.</small></span></label>
         ${ehLiga ? "" : `<label class="wcheck" style="margin-top:8px"><span><b>Quantos destaques</b><small>Jogadores no pódio e na lista de destaques</small></span><input class="input" type="number" min="1" max="30" value="${slots}" data-vagas style="width:80px" ${canEdit ? "" : "disabled"}></label>`}
         <button class="linkbtn" id="adv">${st.showAdv ? "▾" : "▸"} Pesos de estratégia avançada (espelho, ataque cedo e mergulho)</button>

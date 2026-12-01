@@ -116,7 +116,8 @@ function build() {
     const oppTh = roster.map((p) => Math.max(9, Math.min(17, p.th_level + Math.round((r() - 0.45) * 2))));
     const opp = oppTh.map((thl, i) => ({ tag: tag(r), th: thl, pos: i + 1 }));
     roster.forEach((p, i) => members.push({ war_id: id, player_tag: p.tag, side: "clan", name: p.name, th_level: p.th_level, map_position: i + 1, attacks_used: 0 }));
-    opp.forEach((o) => members.push({ war_id: id, player_tag: o.tag, side: "opponent", name: "Inimigo " + o.pos, th_level: o.th, map_position: o.pos, attacks_used: 0 }));
+    opp.forEach((o) => members.push({ war_id: id, player_tag: o.tag, side: "opponent", name: "Inimigo " + o.pos, th_level: o.th, map_position: o.pos, attacks_used: 0,
+      forca: Math.round((55 + ((o.pos * 37 + id.length * 11) % 45)) * 10) / 10, cv_efetivo: o.th - ((o.pos * 7) % 3) * 0.5 }));
     let order = 1;
     const best = new Map();
     const progress = state === "inWar" ? 0.55 : 1;
@@ -412,9 +413,9 @@ export function demoBackend() {
     player: (t) => delay(D.players.find((p) => p.tag === t) || null),
     snapshots: (t) => delay(D.snapshots.get(t) || []),
     wars: ({ from, to, types, clan, limit = 500 } = {}) => delay(D.wars.filter((w) => inRange(w, from, to, types, clan)).slice(0, limit)),
-    warDataMany: (ids) => delay({ members: D.members.filter((m) => ids.includes(m.war_id) && m.side !== "opponent"), attacks: D.attacks.filter((a) => ids.includes(a.war_id)) }),
+    warDataMany: (ids) => delay({ members: D.members.filter((m) => ids.includes(m.war_id) && m.side !== "opponent"), attacks: D.attacks.filter((a) => ids.includes(a.war_id)), opps: D.members.filter((m) => ids.includes(m.war_id) && m.forca != null) }),
     raidsRange: (clan, from, to) => delay(EV.raidMembers.filter((r) => (!clan || r.clan_tag === clan) && new Date(r.start_time) >= new Date(from) && new Date(r.start_time) < new Date(to))),
-    warAttacksMany: (ids) => delay({ members: D.members.filter((m) => ids.includes(m.war_id) && m.side !== "opponent"), attacks: D.attacks.filter((a) => ids.includes(a.war_id) && a.side === "clan") }),
+    warAttacksMany: (ids) => delay({ members: D.members.filter((m) => ids.includes(m.war_id) && m.side !== "opponent"), attacks: D.attacks.filter((a) => ids.includes(a.war_id) && a.side === "clan"), opps: D.members.filter((m) => ids.includes(m.war_id) && m.forca != null) }),
     war: (id) => delay({ war: D.wars.find((w) => w.id === id) || null, members: D.members.filter((m) => m.war_id === id), attacks: D.attacks.filter((a) => a.war_id === id) }),
     warStats: ({ from, to, types, clan }) => {
       const ws = D.wars.filter((w) => inRange(w, from, to, types, clan) && ["inWar", "warEnded"].includes(w.state));
@@ -469,7 +470,7 @@ export function demoBackend() {
     cwlSeason: async (clan, season) => {
       const ws = D.wars.filter((w) => w.war_type === "cwl" && w.cwl_season === season && (!clan || w.clan_tag === clan)).sort((a, b) => a.cwl_round - b.cwl_round);
       const ids = new Set(ws.map((w) => w.id));
-      return delay({ wars: ws, members: D.members.filter((m) => ids.has(m.war_id) && m.side === "clan"),
+      return delay({ wars: ws, members: D.members.filter((m) => ids.has(m.war_id) && m.side === "clan"), opps: D.members.filter((m) => ids.has(m.war_id) && m.forca != null),
         attacks: D.attacks.filter((a) => ids.has(a.war_id) && a.side === "clan").map((a, i) => ({ ...a, seen_at: new Date(new Date(ws.find((w) => w.id === a.war_id).start_time).getTime() + ((a.attack_order * 7919) % 20) * 36e5).toISOString() })) });
     },
     historicoPontuacao: async (clan) => delay((X.hist ||= []).filter((h) => h.clan_tag === clan).sort((a, b) => b.periodo.localeCompare(a.periodo))),

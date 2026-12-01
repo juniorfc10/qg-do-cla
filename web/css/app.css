@@ -1776,3 +1776,4 @@ th { font-family: var(--font-jogo); font-weight: 400; text-transform: uppercase;
 :root[data-theme="vila"] :is(.mh-win, .mh-mes) { background: rgb(8 16 30 / .5); border: 2px solid #0a1322; }
 :root[data-theme="vila"] .mh-val { color: #ffe9a8; text-shadow: 0 2px 0 #060d1a; }
 .mh-nl { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.fb-base .fb-forca{display:block;font-size:10px;opacity:.75;margin-top:1px}

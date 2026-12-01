@@ -33,6 +33,8 @@ from urllib.parse import quote
 
 import requests
 
+import forca as forca_mod
+
 UTC = timezone.utc
 DEV_SITE = "https://developer.clashofclans.com"
 KEY_NAME = "qg-do-cla-coletor"
@@ -463,6 +465,34 @@ def collect_cwl(api: CocApi, cur, clan_tag: str) -> str:
 # Busca de qualquer tag (pedida no app, em "Análise da conta")
 # ---------------------------------------------------------------------------
 
+def collect_forca(api: CocApi, cur) -> str:
+    """Força e CV efetivo de cada vila (nossa e do adversário) das guerras em preparação ou em batalha.
+    Busca só quem ainda não tem, então cada vila é consultada uma vez por guerra."""
+    try:
+        with cur.connection.transaction():
+            cur.execute(
+                "select wm.war_id, wm.player_tag from war_members wm join wars w on w.id = wm.war_id "
+                "where w.state in ('preparation', 'inWar') and wm.forca is null "
+                "order by w.start_time nulls last, wm.side desc, wm.map_position limit 120")
+            pend = cur.fetchall()
+    except Exception:
+        return "força: colunas ausentes"
+    ok = 0
+    vistos = {}
+    for war_id, tag in pend:
+        if tag not in vistos:
+            code, p = api.get(f"/players/{enc(tag)}")
+            vistos[tag] = forca_mod.calcular(p) if code == 200 else None
+        r = vistos[tag]
+        if not r or r[0] is None:
+            continue
+        f, cv, det = r
+        cur.execute("update war_members set forca = %s, cv_efetivo = %s, forca_det = %s where war_id = %s and player_tag = %s",
+                    (f, cv, json.dumps(det), war_id, tag))
+        ok += 1
+    return f"força das vilas: {ok}/{len(pend)}" if pend else "força das vilas: em dia"
+
+
 def collect_lookups(api: CocApi, cur) -> str:
     try:
         with cur.connection.transaction():
@@ -891,6 +921,12 @@ def main() -> None:
                         all_members += got
                         msgs.append(f"{len(got)} jogadores")
                         conn.commit()
+                try:
+                    msgs.append(collect_forca(api, cur))
+                    conn.commit()
+                except Exception as e:
+                    conn.rollback()
+                    msgs.append(f"força: falhou ({e})")
                 # quem não está em nenhum dos clãs acompanhados vira "fora do clã"
                 if full and players_ok and all_members:
                     cur.execute("update players set in_clan = false, left_at = coalesce(left_at, now()) "
