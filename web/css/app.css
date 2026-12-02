@@ -1777,3 +1777,8 @@ th { font-family: var(--font-jogo); font-weight: 400; text-transform: uppercase;
 :root[data-theme="vila"] .mh-val { color: #ffe9a8; text-shadow: 0 2px 0 #060d1a; }
 .mh-nl { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .fb-base .fb-forca{display:block;font-size:10px;opacity:.75;margin-top:1px}
+.ng .ng-det td{background:rgba(0,0,0,.18);padding:10px 12px}
+.ng-vilas{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:6px}
+.ng-v{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:6px 8px;border-radius:8px;background:rgba(255,255,255,.05);color:inherit;text-decoration:none;font-size:13px}
+.ng-v b{margin-left:auto}.ng-v small{flex-basis:100%;font-size:11px}
+@media (max-width:700px){.ng-vilas{position:sticky;left:0;width:calc(100vw - 56px);grid-template-columns:1fr}}

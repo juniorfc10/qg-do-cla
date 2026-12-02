@@ -174,6 +174,46 @@ function simulate(table, lg, ourTag, runs = 3000) {
     expPos: res.pos.reduce((s, n, i) => s + n * (i + 1), 0) / runs, dist: res.pos.map((n) => (n / runs) * 100), pending: pending.size, upN: up, downN: down };
 }
 
+/** Níveis de CV de cada clã do grupo + força das vilas (heróis, laboratório, pets e equipamentos) */
+function nivelGrupo(data, tagSel, size) {
+  const cls = (data?.clans || []).filter((c) => c.members?.length);
+  if (!cls.length) return "";
+  const todos = cls.flatMap((c) => c.members.map((m) => m.th || 0));
+  const maxTh = Math.max(...todos);
+  const cols = Array.from({ length: 5 }, (_, i) => maxTh - i).filter((t) => t > 0);
+  const minCol = cols[cols.length - 1];
+  const media = (xs) => xs.length ? xs.reduce((a, x) => a + x, 0) / xs.length : null;
+  const linhas = cls.map((c) => {
+    const ms = c.members;
+    const cont = cols.map((t) => ms.filter((m) => m.th === t).length);
+    const abaixo = ms.filter((m) => m.th < minCol).length;
+    const comF = ms.filter((m) => m.f != null);
+    // poder da escalação: as N vilas mais fortes pelo CV efetivo (N = tamanho da guerra)
+    const top = comF.map((m) => +m.cv || m.th).sort((a, b) => b - a).slice(0, size);
+    return { c, ms, cont, abaixo, forca: media(comF.map((m) => +m.f)), cvEf: media(top), comF: comF.length };
+  }).sort((a, b) => { for (let i = 0; i < cols.length; i++) if (b.cont[i] !== a.cont[i]) return b.cont[i] - a.cont[i]; return 0; });
+  const temF = linhas.some((l) => l.comF);
+  const cor = (f) => f == null ? "" : f >= 90 ? "good-txt" : f < 75 ? "bad-txt" : "";
+  const barra = (v) => v == null ? "—" : `${Math.round(v)}%`;
+  return `<div class="card">
+    <div class="card-h"><h3>Níveis de CV e força do grupo</h3><span class="hint">toque num clã para ver as vilas</span></div>
+    <div class="table-wrap"><table class="ng">
+      <thead><tr><th class="sticky-col">Clã</th>${cols.map((t) => `<th class="r">${th(t)}</th>`).join("")}<th class="r">≤${minCol - 1}</th>
+        ${temF ? `<th class="r" title="Média de quanto heróis, laboratório, pets e equipamentos estão perto do máximo do CV de cada vila">Força média</th><th class="r" title="CV efetivo médio das ${size} vilas mais fortes">CV efetivo (top ${size})</th>` : ""}</tr></thead>
+      <tbody>${linhas.map((l, i) => `<tr class="click ${l.c.tag === tagSel ? "me-row" : ""}" data-ng="${i}">
+        <td class="sticky-col"><span style="display:inline-flex;gap:8px;align-items:center"><img src="${esc(l.c.badge || "")}" alt="" style="width:22px;height:22px" onerror="this.remove()"><span class="pname">${esc(l.c.name)}</span></span></td>
+        ${l.cont.map((n) => `<td class="r">${n || `<span class="muted">-</span>`}</td>`).join("")}<td class="r">${l.abaixo || `<span class="muted">-</span>`}</td>
+        ${temF ? `<td class="r ${cor(l.forca)}"><b>${barra(l.forca)}</b></td><td class="r">${l.cvEf == null ? "—" : n1(l.cvEf)}</td>` : ""}</tr>
+        <tr class="ng-det" data-ngd="${i}" hidden><td colspan="${cols.length + (temF ? 4 : 2)}"><div class="ng-vilas">${l.ms.slice().sort((a, b) => (b.th - a.th) || ((b.f ?? 0) - (a.f ?? 0))).map((m) => `
+          <a class="ng-v" href="#/jogador/${encodeURIComponent(m.tag)}"><span class="pname">${esc(m.name)}</span> ${th(m.th)}
+            ${m.f != null ? `<b class="${cor(m.f)} num">${Math.round(m.f)}%</b><small class="muted">CV ef. ${n1(m.cv ?? m.th)}${m.d ? ` · heróis ${barra(m.d.herois)} · lab ${barra(m.d.lab)}` : ""}</small>` : `<small class="muted">força ainda não calculada</small>`}</a>`).join("")}</div></td></tr>`).join("")}</tbody>
+    </table></div>
+    <div class="muted" style="font-size:12px;margin-top:8px">${temF
+      ? "Força = quanto heróis (45%), laboratório (35%), pets (10%) e equipamentos (10%) estão perto do máximo do CV da vila. CV efetivo = em que CV a vila estaria se estivesse no máximo (um CV19 com tudo de CV17 conta 17). Defesas não entram: o jogo não mostra."
+      : "A força das vilas aparece aqui assim que o coletor terminar de ler os perfis dos clãs do grupo (alguns minutos)."}</div>
+  </div>`;
+}
+
 const thMix = (ths) => {
   const m = new Map();
   for (const t of ths) m.set(t, (m.get(t) || 0) + 1);
@@ -253,6 +293,7 @@ export async function cwl(view, { clanTag, clans }) {
             <td class="r">${c.atk ? n2(c.atkStars / c.atk) : "—"}</td><td class="r">${c.defN ? n2(c.defStars / c.defN) : "—"}</td>
             <td class="r">${c.atk ? pct((c.triples / c.atk) * 100) : "—"}</td><td class="r">${c.missed || 0}</td></tr>`).join("")}</tbody></table></div>
       </div>
+      ${nivelGrupo(g.data, tagSel, Math.max(15, ...wars.map((w) => w.size || 0)))}
       <div class="card">
         <div class="card-h"><h3>Adversários: pontos fracos</h3><span class="hint">nos ${doneRounds || 0} dia(s) até agora</span></div>
         <div class="opp-grid">${table.filter((c) => c.tag !== tagSel).map((c) => `<div class="opp">
@@ -274,6 +315,7 @@ export async function cwl(view, { clanTag, clans }) {
       <div class="muted" style="font-size:12px">Atualizado ${date(g.updated_at, { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}. Tabela de medalhas e promoções para grupos de 8 clãs.</div>
     </div>`;
     view.querySelector("#season")?.addEventListener("change", (e) => { si = +e.target.value; draw(); });
+    view.querySelectorAll("[data-ng]").forEach((tr) => tr.addEventListener("click", () => { const d = view.querySelector(`[data-ngd="${tr.dataset.ng}"]`); d.hidden = !d.hidden; }));
     view.querySelectorAll("tr[data-href]").forEach((el) => el.addEventListener("click", () => { location.hash = el.dataset.href; }));
   };
   draw();

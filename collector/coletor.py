@@ -414,6 +414,7 @@ def collect_cwl(api: CocApi, cur, clan_tag: str) -> str:
     done = {r[0] for r in cur.fetchall()}
     # grupo inteiro (8 clãs, todas as guerras de todas as rodadas) para a classificação e o CWL Intel
     group_wars = {}
+    forca_grupo = {}
     try:
         with cur.connection.transaction():  # savepoint: se a tabela não existir, não perde o resto
             cur.execute("select data from cwl_groups where season = %s and clan_tag = %s", (season, clan_tag))
@@ -422,6 +423,11 @@ def collect_cwl(api: CocApi, cur, clan_tag: str) -> str:
         if isinstance(old, str):
             old = json.loads(old)
         group_wars = dict((old or {}).get("wars") or {})
+        # força já calculada de cada vila do grupo (calcula uma vez por temporada)
+        for c in (old or {}).get("clans") or []:
+            for m in c.get("members") or []:
+                if m.get("f") is not None and m.get("th"):
+                    forca_grupo[(m.get("tag"), m.get("th"))] = (m["f"], m.get("cv"), m.get("d"))
     except Exception:
         pass
     saved = 0
@@ -443,8 +449,29 @@ def collect_cwl(api: CocApi, cur, clan_tag: str) -> str:
                 w, m, a = war_rows(wt, war, clan_tag, "cwl", True, season, i)
                 save_war(cur, w, m, a)
                 saved += 1
+    # força de cada vila dos 8 clãs (heróis, laboratório, pets e equipamentos), no máximo 60 novas por rodada do coletor
+    novas = 0
+    for c in group.get("clans") or []:
+        for m in c.get("members") or []:
+            chave = (m.get("tag"), m.get("townHallLevel"))
+            if chave in forca_grupo or novas >= 60:
+                continue
+            code, pl = api.get(f"/players/{enc(m.get('tag'))}")
+            novas += 1
+            if code == 200:
+                f, cv, det = forca_mod.calcular(pl)
+                if f is not None:
+                    forca_grupo[chave] = (f, cv, det)
+
+    def membro(m):
+        x = {"tag": m.get("tag"), "name": m.get("name"), "th": m.get("townHallLevel")}
+        fg = forca_grupo.get((m.get("tag"), m.get("townHallLevel")))
+        if fg:
+            x["f"], x["cv"], x["d"] = fg
+        return x
+
     clans = [{"tag": c.get("tag"), "name": c.get("name"), "badge": icon(c, "small"), "level": c.get("clanLevel"),
-              "members": [{"tag": m.get("tag"), "name": m.get("name"), "th": m.get("townHallLevel")} for m in c.get("members") or []]}
+              "members": [membro(m) for m in c.get("members") or []]}
              for c in group.get("clans") or []]
     try:
         cur.execute("select war_league from clan where tag = %s", (clan_tag,))
@@ -458,7 +485,7 @@ def collect_cwl(api: CocApi, cur, clan_tag: str) -> str:
             )
     except Exception as e:  # tabela ainda não criada: não derruba a coleta das guerras
         log(f"cwl_groups: {e}")
-    return f"CWL {season}: {saved} guerra(s) nossa(s), {len(group_wars)} do grupo"
+    return f"CWL {season}: {saved} guerra(s) nossa(s), {len(group_wars)} do grupo, força de {len(forca_grupo)} vilas (+{novas})"
 
 
 # ---------------------------------------------------------------------------

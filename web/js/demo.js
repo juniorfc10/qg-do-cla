@@ -335,8 +335,8 @@ export function demoBackend() {
       const rr = rng(909), size = 15;
       const ours = D.players.filter((p) => p.clan_tag === D.clans[0].tag && p.in_clan).slice(0, size);
       const names = ["Clã Tupã", "Guerreiros do Norte", "Os Brabos", "Legião Lusa", "Dragões BR", "Spartanos", "Vikings BR"];
-      const clans = [{ tag: D.clans[0].tag, name: D.clans[0].name, members: ours.map((p) => ({ tag: p.tag, name: p.name, th: p.th_level })) },
-        ...names.map((n, k) => ({ tag: "#CWL" + k, name: n, members: Array.from({ length: size }, (_, i) => ({ tag: `#O${k}x${i}`, name: `${n.split(" ")[0]} ${i + 1}`, th: Math.max(11, 17 - Math.floor(i / 3) - (k % 3 === 0 ? 1 : 0)) })) }))];
+      const clans = [{ tag: D.clans[0].tag, name: D.clans[0].name, members: ours.map((p, i) => ({ tag: p.tag, name: p.name, th: p.th_level, f: 70 + (i * 13) % 30, cv: p.th_level - ((i * 7) % 3) * 0.5, d: { herois: 65 + (i * 11) % 35, lab: 70 + (i * 7) % 30 } })) },
+        ...names.map((n, k) => ({ tag: "#CWL" + k, name: n, members: Array.from({ length: size }, (_, i) => ({ tag: `#O${k}x${i}`, name: `${n.split(" ")[0]} ${i + 1}`, th: Math.max(11, 17 - Math.floor(i / 3) - (k % 3 === 0 ? 1 : 0)), f: 60 + ((i * 17 + k * 5) % 40), cv: Math.max(11, 17 - Math.floor(i / 3)) - ((i + k) % 4) * 0.5 })) }))];
       const skill = clans.map((c, k) => (k === 0 ? 0.62 : 0.4 + rr() * 0.4));
       const ids = clans.map((_, i) => i), wars = {};
       const doneRounds = Math.min(7, Math.max(1, new Date().getDate() - 1));
